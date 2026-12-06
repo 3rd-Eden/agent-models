@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 import { PROVIDERS } from '../src/constants.js';
 import { parse } from '../src/parse/index.js';
 import { format } from 'agent-models/format';
-import { getWeights, weights } from 'agent-models/weights';
 
 const fixturesDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 const fixturePath = path.join(fixturesDir, 'agents-models.txt');
@@ -71,6 +70,7 @@ describe('parse', { concurrency: true }, () => {
       const parsed = parse(entry.id);
       const keys = ['effort', 'id', 'name', 'provider', 'version'];
       if (parsed.date) keys.push('date');
+      if (parsed.weights) keys.push('weights');
       assert.deepEqual(Object.keys(parsed).sort(), keys.sort());
       assert.equal(parsed.id, entry.id);
       assert.equal(parsed.provider, providerFor(entry.id), entry.id);
@@ -104,7 +104,7 @@ describe('parse', { concurrency: true }, () => {
     const expected = [
       { id: 'us.anthropic.claude-sonnet-5', name: 'Sonnet', version: '5', effort: null, provider: 'Anthropic' },
       { id: 'au.anthropic.claude-opus-4-6-v1', name: 'Opus', version: '4.6', effort: null, provider: 'Anthropic' },
-      { id: 'deepseek.v3.2', name: 'DeepSeek', version: '3.2', effort: null, provider: 'DeepSeek' },
+      { id: 'deepseek.v3.2', name: 'DeepSeek', version: '3.2', effort: null, provider: 'DeepSeek', weights: { access: 'open-weight', license: 'MIT', source: 'https://huggingface.co/deepseek-ai/DeepSeek-V3.2' } },
       { id: 'us.xai.grok-4.7', name: 'Grok', version: '4.7', effort: null, provider: 'SpaceXAI' },
       { id: 'claude-haiku-5-5@default', name: 'Haiku', version: '5.5', effort: null, provider: 'Anthropic' },
       { id: 'claude-haiku-4-5@20251001', name: 'Haiku', version: '4.5', effort: null, provider: 'Anthropic' },
@@ -112,7 +112,7 @@ describe('parse', { concurrency: true }, () => {
       { id: 'anthropic/claude-fable-5.2', name: 'Fable', version: '5.2', effort: null, provider: 'Anthropic' },
       { id: 'openai/gpt-4.1-fast', name: 'GPT', version: '4.1', effort: null, provider: 'OpenAI' },
       { id: 'google/gemini-2.5-flash', name: 'Flash', version: '2.5', effort: null, provider: 'Google' },
-      { id: 'amazon/nova-2-lite', name: 'Nova 2 Lite', version: null, effort: null, provider: 'Amazon' },
+      { id: 'amazon/nova-2-lite', name: 'Nova 2 Lite', version: null, effort: null, provider: 'Amazon', weights: { access: 'closed-weight', license: 'Proprietary', source: 'https://docs.aws.amazon.com/ai/responsible-ai/nova-2-lite/overview.html' } },
       { id: 'xai/grok-4.7', name: 'Grok', version: '4.7', effort: null, provider: 'SpaceXAI' },
       { id: 'openai/auto', name: 'Auto', version: null, effort: null, provider: 'OpenAI' },
       { id: 'anthropic/auto', name: 'Auto', version: null, effort: null, provider: 'Anthropic' },
@@ -131,6 +131,7 @@ describe('parse', { concurrency: true }, () => {
       assert.equal(parsed.id, id);
       const keys = ['effort', 'id', 'name', 'provider', 'version'];
       if (parsed.date) keys.push('date');
+      if (parsed.weights) keys.push('weights');
       assert.deepEqual(Object.keys(parsed).sort(), keys.sort());
       assert.ok(parsed.name.length > 0, id);
       assert.ok(parsed.provider.length > 0, id);
@@ -144,7 +145,7 @@ describe('parse', { concurrency: true }, () => {
       { id: 'cursor-sonnet-4-6', name: 'Sonnet', version: '4.6', effort: null, provider: 'Anthropic' },
       { id: 'o3', name: 'O', version: '3', effort: null, provider: 'OpenAI' },
       { id: 'omni-moderation-latest', name: 'Omni Moderation', version: null, effort: null, provider: 'OpenAI' },
-      { id: 'qwen3-235b-a22b-2507', name: '235B A22B 2507', version: '3', effort: null, provider: 'Alibaba' },
+      { id: 'qwen3-235b-a22b-2507', name: '235B A22B 2507', version: '3', effort: null, provider: 'Alibaba', weights: { access: 'open-weight', license: 'Apache-2.0', source: 'https://huggingface.co/Qwen/Qwen3-235B-A22B-Instruct-2507' } },
       { id: 'text-embedding-3-large', name: 'Large', version: '3', effort: null, provider: 'OpenAI' },
       { id: 'text-embedding-3-small', name: 'Small', version: '3', effort: null, provider: 'OpenAI' },
       { id: 'text-embedding-ada-002', name: 'Ada', version: '002', effort: null, provider: 'OpenAI' },
@@ -156,24 +157,21 @@ describe('parse', { concurrency: true }, () => {
     assert.deepEqual(parse('gpt-6.2-sol-20261201'), { id: 'gpt-6.2-sol-20261201', name: 'Sol', version: '6.2', effort: null, provider: 'OpenAI', date: '2026-12-01' });
   });
 
-  it('looks up verified open weights by parsed model identity', () => {
-    assert.deepEqual(getWeights(parse('ergo-1.0')), { access: 'open-weight', license: 'Amazon Ergo Open-Weights License', source: 'https://www.aboutamazon.com/amazon-ergo' });
-    assert.deepEqual(getWeights(parse('amazon/nova-2-lite')), weights['Amazon/Nova 2 Lite']);
-    assert.equal(getWeights(parse('amazon/nova-2-lite')).access, 'closed-weight');
-    assert.deepEqual(getWeights(parse('amazon/ergo-1-0')), weights['Amazon/Ergo/1.0']);
-    assert.deepEqual(getWeights(parse('qwen3-235b-a22b-2507')), weights['Alibaba/235B A22B 2507/3']);
-    assert.equal(getWeights(parse('qwen3-235b-a22b-2507')).license, 'Apache-2.0');
-    assert.deepEqual(getWeights(parse('deepseek-v3.2')), weights['DeepSeek/DeepSeek/3.2']);
-    assert.equal(getWeights(parse('deepseek-v3.2')).license, 'MIT');
-    assert.deepEqual(getWeights(parse('gpt-oss-120b')), weights['OpenAI/Oss 120B']);
-    assert.equal(getWeights(parse('gpt-oss-120b')).license, 'Apache-2.0');
-    assert.equal(getWeights(parse('gpt-6-luna')), undefined);
+  it('adds known weights to parsed model data', () => {
+    assert.equal(parse('ergo-1.0').weights.access, 'open-weight');
+    assert.equal(parse('amazon/ergo-1-0').weights.license, 'Amazon Ergo Open-Weights License');
+    assert.equal(parse('amazon/nova-2-lite').weights.access, 'closed-weight');
+    assert.equal(parse('qwen3-235b-a22b-2507').weights.license, 'Apache-2.0');
+    assert.equal(parse('deepseek-v3.2').weights.license, 'MIT');
+    assert.equal(parse('gpt-oss-120b').weights.access, 'open-weight');
+    assert.equal(Object.hasOwn(parse('gpt-6-luna'), 'weights'), false);
   });
   it('formats parsed fields with a template', () => {
     const parsed = parse('gpt-6-luna');
     assert.equal(format(parsed, '{model:version} {model:name} - {model:provider}'), '6 Luna - OpenAI');
     assert.equal(format(parsed, 'GPT-{model:version} {model:name} · {model:provider}'), 'GPT-6 Luna · OpenAI');
     assert.equal(format(parse('kimi-k3'), '{model:name} {model:version}'), 'K3 ');
+    assert.equal(format(parse('ergo-1.0'), '{model:weights.access}'), 'open-weight');
     assert.equal(format(parsed, '{model:date}'), '');
     assert.equal(format(parse('claude-3-5-sonnet-20241022-alt'), '{model:date}'), '2024-10-22');
     assert.equal(format(parse('claude-haiku-4-5-20251001'), 'Claude {model:name} {model:version} ({model:date}) · {model:provider}'), 'Claude Haiku 4.5 (2025-10-01) · Anthropic');

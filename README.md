@@ -1,8 +1,8 @@
 # agent-models
 
-Parse an AI model id into its name, version, effort, and provider. Format parsed results and look up known model weights.
+Parse an AI model id into its name, version, effort, provider, and known weight data. Format parsed results with a template.
 
-This package is ESM. It exports `agent-models/parse`, `agent-models/format`, and `agent-models/weights`.
+This package is ESM. It exports `agent-models/parse` and `agent-models/format`.
 
 ## Install
 
@@ -33,6 +33,7 @@ parse('claude-haiku-5-5-max');
 | `name` | The model name, such as `Haiku`, `Ergo`, or `Grok`. |
 | `version` | A version string such as `5.5` or `1.0`, or `null` when the id has none. |
 | `effort` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `extra-high`, `max`, or `null`. |
+| `weights` | Weight access, license, and source, when known. Missing means unknown. |
 
 An empty id, an id the parser cannot read, or an unknown provider returns `undefined`.
 
@@ -108,18 +109,13 @@ format(parse('claude-haiku-4-5-20251001'), 'Claude {model:name} {model:version} 
 // 'Claude Haiku 4.5 (2025-10-01) · Anthropic'
 ```
 
-## Look up known weights
-
-Import `getWeights` from `agent-models/weights`. It matches the parsed provider, name, and version. The map records verified `open-weight` or `closed-weight` status by parsed provider, name, and version. An unlisted model returns `undefined`; its status is unknown.
+Known weight data is included on the parsed result. It matches provider, name, and version. Missing `weights` means unknown, not closed.
 
 ```js
-import { parse } from 'agent-models/parse';
-import { getWeights } from 'agent-models/weights';
-
-getWeights(parse('ergo-1.0'));
+const model = parse('ergo-1.0');
+model.weights;
 // { access: 'open-weight', license: 'Amazon Ergo Open-Weights License', source: 'https://www.aboutamazon.com/amazon-ergo' }
 ```
-
 ## Known providers
 
 An id resolves when one of these prefixes matches the owner or the model family.

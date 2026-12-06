@@ -1,4 +1,4 @@
-import { EFFORTS, EXTRA, EXTRA_HIGH, FAST, GEOS, PROVIDERS, THINKING } from '../constants.js';
+import { EFFORTS, EXTRA, EXTRA_HIGH, FAST, GEOS, PROVIDERS, THINKING, weights } from '../constants.js';
 
 const ID_PATTERN = /^[~a-z0-9]+(?:[./:@-][~a-z0-9]+)*$/;
 const GEO_PATTERN = new RegExp(`^(?:${GEOS.join('|')})\\.([a-z0-9-]+)\\.(.+)$`);
@@ -9,7 +9,7 @@ const GEO_PATTERN = new RegExp(`^(?:${GEOS.join('|')})\\.([a-z0-9-]+)\\.(.+)$`);
  * `global.amazon.ergo-1.0` is Ergo 1.0, from Amazon.
  *
  * @param {string} modelId
- * @returns {{ id: string, name: string, version: string | null, effort: string | null, provider: string, date?: string } | undefined}
+ * @returns {{ id: string, name: string, version: string | null, effort: string | null, provider: string, date?: string, weights?: { access: 'open-weight' | 'closed-weight', license: string, source: string } } | undefined}
  */
 export function parse(modelId) {
   const id = modelId.trim();
@@ -95,7 +95,8 @@ export function parse(modelId) {
   const provider = route?.provider ?? family?.provider;
   if (!name || !provider) return undefined;
 
-  return { id, name, version, effort, provider, ...(date ? { date } : {}) };
+  const weightKey = [provider, name, version].filter((part) => part !== null).join('/');
+  return { id, name, version, effort, provider, ...(date ? { date } : {}), ...(weights[weightKey] ? { weights: weights[weightKey] } : {}) };
 }
 
 /**

@@ -4,7 +4,7 @@ const fields = /\{model(\W+)([^}]+?)\}/g;
 
 /**
  * Format parsed model fields with `{model:key}` placeholders.
- * @param {{ id: string, name: string, version: string | null, effort: string | null, provider: string, date?: string }} parsed
+ * @param {{ id: string, name: string, version: string | null, effort: string | null, provider: string, date?: string, weights?: { access: 'open-weight' | 'closed-weight', license: string, source: string } }} parsed
  * @param {string} template
  * @returns {string}
  */
