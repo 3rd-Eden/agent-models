@@ -1,8 +1,8 @@
 # agent-models
 
-Read an AI model id and get back the model name, version, effort, and the company that provides it.
+Parse an AI model id into its name, version, effort, and provider. Format the parsed result with a caller-supplied template.
 
-This package is ESM. The published entry is `agent-models/parse`.
+This package is ESM. It exports `agent-models/parse` and `agent-models/format`.
 
 ## Install
 
@@ -86,6 +86,22 @@ These suffixes are deployment pins, and `parse` drops them before reading the mo
 A region prefix on a Bedrock id is also dropped. The regions are `global`, `us`, `us-gov`, `eu`, `au`, `jp`, `apac`, `in`, and `ca`.
 
 When the id names an owner, that owner selects the provider. `xai/grok-4.7` and `us.xai.grok-4.7` are SpaceXAI. A bare `grok-4.7-xhigh-fast` is Cursor. The longer prefix wins, so `cursor-grok` is chosen ahead of `grok`.
+
+## Format a parsed model
+
+Import `format` from `agent-models/format`. Use `{model:key}` placeholders for fields in the parsed result. A `null` field becomes an empty string.
+
+```js
+import { parse } from 'agent-models/parse';
+import { format } from 'agent-models/format';
+
+const model = parse('gpt-6-luna');
+format(model, '{model:version} {model:name} - {model:provider}');
+// '6 Luna - OpenAI'
+
+format(model, 'GPT-{model:version} {model:name} · {model:provider}');
+// 'GPT-6 Luna · OpenAI'
+```
 
 ## Known providers
 

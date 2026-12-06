@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { PROVIDERS } from '../src/constants.js';
 import { parse } from '../src/parse/index.js';
+import { format } from 'agent-models/format';
 
 const fixturesDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 const fixturePath = path.join(fixturesDir, 'agents-models.txt');
@@ -92,7 +93,7 @@ describe('parse', { concurrency: true }, () => {
     assert.ok(openrouter.length > 100);
 
     const ergo = { name: 'Ergo', version: '1.0', effort: null, provider: 'Amazon' };
-    for (const id of ['amazon.ergo-1.0', 'global.amazon.ergo-1.0', 'us.amazon.ergo-1.0', 'amazon/ergo-1.0']) {
+    for (const id of ['ergo-1.0', 'amazon.ergo-1.0', 'global.amazon.ergo-1.0', 'us.amazon.ergo-1.0', 'amazon/ergo-1.0']) {
       assert.deepEqual(details(parse(id)), ergo);
     }
 
@@ -129,6 +130,13 @@ describe('parse', { concurrency: true }, () => {
       assert.ok(parsed.provider.length > 0, id);
       assert.equal(parsed.version === null || /^\d+(?:\.\d+)?$/.test(parsed.version), true, id);
     }
+  });
+
+  it('formats parsed fields with a template', () => {
+    const parsed = parse('gpt-6-luna');
+    assert.equal(format(parsed, '{model:version} {model:name} - {model:provider}'), '6 Luna - OpenAI');
+    assert.equal(format(parsed, 'GPT-{model:version} {model:name} · {model:provider}'), 'GPT-6 Luna · OpenAI');
+    assert.equal(format(parse('kimi-k3'), '{model:name} {model:version}'), 'K3 ');
   });
 
   it('returns undefined when the id or provider is unknown', async () => {

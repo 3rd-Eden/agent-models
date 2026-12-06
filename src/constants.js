@@ -9,6 +9,7 @@ export const PROVIDERS = Object.freeze([
   Object.freeze({ provider: 'OpenAI', brand: 'GPT', prefixes: Object.freeze(['openai', 'gpt']) }),
   Object.freeze({ provider: 'Google', brand: 'Gemini', prefixes: Object.freeze(['google', 'gemini']) }),
   Object.freeze({ provider: 'Amazon', brand: 'Amazon', prefixes: Object.freeze(['amazon']) }),
+  Object.freeze({ provider: 'Amazon', brand: 'Ergo', prefixes: Object.freeze(['ergo']) }),
   Object.freeze({ provider: 'Cursor', brand: 'Grok', prefixes: Object.freeze(['cursor-grok', 'grok']) }),
   Object.freeze({ provider: 'Cursor', brand: 'Composer', prefixes: Object.freeze(['composer']) }),
   Object.freeze({ provider: 'SpaceXAI', brand: 'Grok', prefixes: Object.freeze(['xai', 'x-ai', 'spacexai']) }),
