@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { PROVIDERS } from '../src/constants.js';
 import { parse } from '../src/parse/index.js';
 import { format } from 'agent-models/format';
+import { getWeights, weights } from 'agent-models/weights';
 
 const fixturesDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 const fixturePath = path.join(fixturesDir, 'agents-models.txt');
@@ -95,9 +96,10 @@ describe('parse', { concurrency: true }, () => {
     assert.ok(openrouter.length > 100);
 
     const ergo = { name: 'Ergo', version: '1.0', effort: null, provider: 'Amazon' };
-    for (const id of ['ergo-1.0', 'amazon.ergo-1.0', 'global.amazon.ergo-1.0', 'us.amazon.ergo-1.0', 'amazon/ergo-1.0']) {
+    for (const id of ['ergo-1.0', 'amazon.ergo-1.0', 'global.amazon.ergo-1.0', 'us.amazon.ergo-1.0', 'amazon/ergo-1.0', 'amazon/ergo-1-0']) {
       assert.deepEqual(details(parse(id)), ergo);
     }
+    assert.deepEqual(details(parse('amazon/ergo-fast')), { name: 'Ergo', version: null, effort: null, provider: 'Amazon' });
 
     const expected = [
       { id: 'us.anthropic.claude-sonnet-5', name: 'Sonnet', version: '5', effort: null, provider: 'Anthropic' },
@@ -151,8 +153,22 @@ describe('parse', { concurrency: true }, () => {
       { id: 'titan-embed-text-v2:0', name: 'Embed Text', version: '2', effort: null, provider: 'Amazon' },
     ];
     for (const model of expected) assert.deepEqual(parse(model.id), model);
+    assert.deepEqual(parse('gpt-6.2-sol-20261201'), { id: 'gpt-6.2-sol-20261201', name: 'Sol', version: '6.2', effort: null, provider: 'OpenAI', date: '2026-12-01' });
   });
 
+  it('looks up verified open weights by parsed model identity', () => {
+    assert.deepEqual(getWeights(parse('ergo-1.0')), { access: 'open-weight', license: 'Amazon Ergo Open-Weights License', source: 'https://www.aboutamazon.com/amazon-ergo' });
+    assert.deepEqual(getWeights(parse('amazon/nova-2-lite')), weights['Amazon/Nova 2 Lite']);
+    assert.equal(getWeights(parse('amazon/nova-2-lite')).access, 'closed-weight');
+    assert.deepEqual(getWeights(parse('amazon/ergo-1-0')), weights['Amazon/Ergo/1.0']);
+    assert.deepEqual(getWeights(parse('qwen3-235b-a22b-2507')), weights['Alibaba/235B A22B 2507/3']);
+    assert.equal(getWeights(parse('qwen3-235b-a22b-2507')).license, 'Apache-2.0');
+    assert.deepEqual(getWeights(parse('deepseek-v3.2')), weights['DeepSeek/DeepSeek/3.2']);
+    assert.equal(getWeights(parse('deepseek-v3.2')).license, 'MIT');
+    assert.deepEqual(getWeights(parse('gpt-oss-120b')), weights['OpenAI/Oss 120B']);
+    assert.equal(getWeights(parse('gpt-oss-120b')).license, 'Apache-2.0');
+    assert.equal(getWeights(parse('gpt-6-luna')), undefined);
+  });
   it('formats parsed fields with a template', () => {
     const parsed = parse('gpt-6-luna');
     assert.equal(format(parsed, '{model:version} {model:name} - {model:provider}'), '6 Luna - OpenAI');

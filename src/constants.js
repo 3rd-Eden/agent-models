@@ -41,3 +41,13 @@ export const FAST = 'fast';
 export const THINKING = 'thinking';
 export const EXTRA = 'extra';
 export const EXTRA_HIGH = 'extra-high';
+
+/** Verified open-weight metadata keyed by parsed provider, name, and version. */
+export const weights = Object.freeze({
+  'Amazon/Ergo/1.0': Object.freeze({ access: 'open-weight', license: 'Amazon Ergo Open-Weights License', source: 'https://www.aboutamazon.com/amazon-ergo' }),
+  'Amazon/Nova 2 Lite': Object.freeze({ access: 'closed-weight', license: 'Proprietary', source: 'https://docs.aws.amazon.com/ai/responsible-ai/nova-2-lite/overview.html' }),
+  'Alibaba/235B A22B 2507/3': Object.freeze({ access: 'open-weight', license: 'Apache-2.0', source: 'https://huggingface.co/Qwen/Qwen3-235B-A22B-Instruct-2507' }),
+  'DeepSeek/DeepSeek/3.2': Object.freeze({ access: 'open-weight', license: 'MIT', source: 'https://huggingface.co/deepseek-ai/DeepSeek-V3.2' }),
+  'OpenAI/Oss 120B': Object.freeze({ access: 'open-weight', license: 'Apache-2.0', source: 'https://openai.com/index/gpt-oss-model-card/' }),
+  'OpenAI/Oss 20B': Object.freeze({ access: 'open-weight', license: 'Apache-2.0', source: 'https://openai.com/index/gpt-oss-model-card/' }),
+});

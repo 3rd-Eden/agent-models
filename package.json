@@ -23,7 +23,8 @@
   "type": "module",
   "exports": {
     "./parse": "./src/parse/index.js",
-    "./format": "./src/format/index.js"
+    "./format": "./src/format/index.js",
+    "./weights": "./src/weights/index.js"
   },
   "files": [
     "src"

@@ -39,8 +39,7 @@ export function parse(modelId) {
   const titan = modelSlug.startsWith('titan-');
   const dateToken = /-(\d{8})(?=-|$)/.exec(modelSlug)?.[1];
   const date = dateToken ? `${dateToken.slice(0, 4)}-${dateToken.slice(4, 6)}-${dateToken.slice(6)}` : null;
-  const claudeNormalized = modelSlug.replace(/^claude-(\d+(?:[.-]\d+)*?)-([a-z]+)(?=-|$)/, 'claude-$2-$1');
-  const slug = claudeNormalized
+  const slug = modelSlug
     .replace(/@(?:default|\d{8})$/, '')
     .replace(/:(?:batch|free|tee|\d+)$/, '')
     .replace(/-v(\d+)$/, (_, version) => (titan ? '-' + version : ''))
@@ -65,7 +64,7 @@ export function parse(modelId) {
       if (parts.at(-1) === THINKING) parts.pop();
     }
 
-    if (parts.length === 0 || parts.some((part) => part === '')) return undefined;
+    if (parts.some((part) => part === '')) return undefined;
 
     // `5-5` in an id is version 5.5. A dotted token stays as written. `v41` is version 4.1.
     const dotted = /^v(\d+\.\d+)$/.exec(parts[0]);
@@ -77,7 +76,7 @@ export function parse(modelId) {
       name = title(parts.slice(1));
       version = `${smashed[1]}.${smashed[2]}`;
     } else if (parts.length >= 2 && isInt(parts[0]) && isInt(parts[1])) {
-      name = [brand, title(parts.slice(2))].filter(Boolean).join(' ');
+      name = title(parts.slice(2)) || brand;
       version = parts[0] + '.' + parts[1];
     } else if (isVersion(parts[0])) {
       name = title(parts.slice(1)) || brand;
@@ -89,7 +88,7 @@ export function parse(modelId) {
       name = title(parts.slice(0, -1));
       version = parts.at(-1);
     } else {
-      name = title(parts);
+      name = title(parts) || brand;
     }
   }
 

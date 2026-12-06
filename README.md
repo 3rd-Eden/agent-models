@@ -1,8 +1,8 @@
 # agent-models
 
-Parse an AI model id into its name, version, effort, and provider. Format the parsed result with a caller-supplied template.
+Parse an AI model id into its name, version, effort, and provider. Format parsed results and look up known model weights.
 
-This package is ESM. It exports `agent-models/parse` and `agent-models/format`.
+This package is ESM. It exports `agent-models/parse`, `agent-models/format`, and `agent-models/weights`.
 
 ## Install
 
@@ -106,6 +106,18 @@ format(model, 'GPT-{model:version} {model:name} · {model:provider}');
 
 format(parse('claude-haiku-4-5-20251001'), 'Claude {model:name} {model:version} ({model:date}) · {model:provider}');
 // 'Claude Haiku 4.5 (2025-10-01) · Anthropic'
+```
+
+## Look up known weights
+
+Import `getWeights` from `agent-models/weights`. It matches the parsed provider, name, and version. The map records verified `open-weight` or `closed-weight` status by parsed provider, name, and version. An unlisted model returns `undefined`; its status is unknown.
+
+```js
+import { parse } from 'agent-models/parse';
+import { getWeights } from 'agent-models/weights';
+
+getWeights(parse('ergo-1.0'));
+// { access: 'open-weight', license: 'Amazon Ergo Open-Weights License', source: 'https://www.aboutamazon.com/amazon-ergo' }
 ```
 
 ## Known providers
