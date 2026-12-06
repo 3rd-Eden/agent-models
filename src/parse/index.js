@@ -1,4 +1,4 @@
-import { EFFORTS, EXTRA, EXTRA_HIGH, FAST, GEOS, PROVIDERS, THINKING } from '../constants.js';
+import { EFFORTS, EXTRA, EXTRA_HIGH, FAST, GEOS, PROVIDERS, THINKING, weights } from '../constants.js';
 
 const ID_PATTERN = /^[~a-z0-9]+(?:[./:@-][~a-z0-9]+)*$/;
 const GEO_PATTERN = new RegExp(`^(?:${GEOS.join('|')})\\.([a-z0-9-]+)\\.(.+)$`);
@@ -9,7 +9,7 @@ const GEO_PATTERN = new RegExp(`^(?:${GEOS.join('|')})\\.([a-z0-9-]+)\\.(.+)$`);
  * `global.amazon.ergo-1.0` is Ergo 1.0, from Amazon.
  *
  * @param {string} modelId
- * @returns {{ id: string, name: string, version: string | null, effort: string | null, provider: string } | undefined}
+ * @returns {{ id: string, name: string, version: string | null, effort: string | null, provider: string, date?: string, weights?: { access: 'open-weight' | 'closed-weight', license: string, source: string } } | undefined}
  */
 export function parse(modelId) {
   const id = modelId.trim();
@@ -35,12 +35,15 @@ export function parse(modelId) {
     }
   }
 
-  const slug = (route ? route.slug : key)
+  const modelSlug = route ? route.slug : key;
+  const titan = modelSlug.startsWith('titan-');
+  const dateToken = /-(\d{8})(?=-|$)/.exec(modelSlug)?.[1];
+  const date = dateToken ? `${dateToken.slice(0, 4)}-${dateToken.slice(4, 6)}-${dateToken.slice(6)}` : null;
+  const slug = modelSlug
     .replace(/@(?:default|\d{8})$/, '')
     .replace(/:(?:batch|free|tee|\d+)$/, '')
-    .replace(/-v\d+$/, '')
-    .replace(/-maas$/, '')
-    .replace(/-batch$/, '')
+    .replace(/-v(\d+)$/, (_, version) => (titan ? '-' + version : ''))
+    .replace(/-(?:maas|batch|latest)$/, '')
     .replace(/-\d{8}(?=-|$)/g, '');
 
   const family = findProvider(slug, false);
@@ -50,7 +53,8 @@ export function parse(modelId) {
   let effort = null;
 
   if (family?.prefix !== slug) {
-    const parts = (family ? slug.slice(family.prefix.length + 1) : slug).split('-');
+    const suffix = family && family.prefix !== slug ? slug.slice(family.prefix.length).replace(/^-/, '') : slug;
+    const parts = suffix.split('-');
     if (parts.at(-1) === FAST) parts.pop();
     if (parts.at(-1) === THINKING) {
       parts.pop();
@@ -60,7 +64,7 @@ export function parse(modelId) {
       if (parts.at(-1) === THINKING) parts.pop();
     }
 
-    if (parts.length === 0 || parts.some((part) => part === '')) return undefined;
+    if (parts.some((part) => part === '')) return undefined;
 
     // `5-5` in an id is version 5.5. A dotted token stays as written. `v41` is version 4.1.
     const dotted = /^v(\d+\.\d+)$/.exec(parts[0]);
@@ -71,6 +75,9 @@ export function parse(modelId) {
     } else if (smashed) {
       name = title(parts.slice(1));
       version = `${smashed[1]}.${smashed[2]}`;
+    } else if (parts.length >= 2 && isInt(parts[0]) && isInt(parts[1])) {
+      name = title(parts.slice(2)) || brand;
+      version = parts[0] + '.' + parts[1];
     } else if (isVersion(parts[0])) {
       name = title(parts.slice(1)) || brand;
       version = parts[0];
@@ -81,14 +88,15 @@ export function parse(modelId) {
       name = title(parts.slice(0, -1));
       version = parts.at(-1);
     } else {
-      name = title(parts);
+      name = title(parts) || brand;
     }
   }
 
   const provider = route?.provider ?? family?.provider;
   if (!name || !provider) return undefined;
 
-  return { id, name, version, effort, provider };
+  const weightKey = [provider, name, version].filter((part) => part !== null).join('/');
+  return { id, name, version, effort, provider, ...(date ? { date } : {}), ...(weights[weightKey] ? { weights: weights[weightKey] } : {}) };
 }
 
 /**
@@ -101,7 +109,8 @@ function findProvider(value, exact) {
   let found;
   for (const entry of PROVIDERS) {
     for (const prefix of entry.prefixes) {
-      const matched = exact ? value === prefix : value === prefix || value.startsWith(`${prefix}-`);
+      const gluedVersion = (prefix === 'o' && /^o\d/.test(value)) || (prefix === 'qwen' && /^qwen\d/.test(value));
+      const matched = exact ? value === prefix : value === prefix || value.startsWith(`${prefix}-`) || gluedVersion;
       if (!matched) continue;
       if (found && found.prefix.length >= prefix.length) continue;
       found = { provider: entry.provider, brand: entry.brand, prefix };
@@ -138,7 +147,9 @@ function takeEffort(parts) {
  * @returns {string}
  */
 function title(parts) {
-  return parts.map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
+  return parts.map((part) => /^(?:[ak]\d[\d.]*[bm]?|\d+[bm])$/i.test(part)
+    ? part.toUpperCase()
+    : part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
 }
 
 /**

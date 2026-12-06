@@ -22,12 +22,16 @@
   "author": "Arnout Kazemier",
   "type": "module",
   "exports": {
-    "./parse": "./src/parse/index.js"
+    "./parse": "./src/parse/index.js",
+    "./format": "./src/format/index.js"
   },
   "files": [
     "src"
   ],
   "scripts": {
     "test": "node --test --test-reporter spec \"test/**/*.test.js\""
+  },
+  "dependencies": {
+    "replaces": "1.0.2"
   }
 }

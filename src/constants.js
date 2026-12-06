@@ -6,9 +6,15 @@ export const GEOS = Object.freeze(['global', 'us-gov', 'us', 'eu', 'au', 'jp', '
  */
 export const PROVIDERS = Object.freeze([
   Object.freeze({ provider: 'Anthropic', brand: 'Claude', prefixes: Object.freeze(['anthropic', 'claude']) }),
+  Object.freeze({ provider: 'Anthropic', brand: 'Sonnet', prefixes: Object.freeze(['claude-sonnet', 'cursor-sonnet']) }),
   Object.freeze({ provider: 'OpenAI', brand: 'GPT', prefixes: Object.freeze(['openai', 'gpt']) }),
+  Object.freeze({ provider: 'OpenAI', brand: 'O', prefixes: Object.freeze(['o']) }),
+  Object.freeze({ provider: 'OpenAI', brand: 'Omni Moderation', prefixes: Object.freeze(['omni-moderation']) }),
+  Object.freeze({ provider: 'OpenAI', brand: 'Text Embedding', prefixes: Object.freeze(['text-embedding']) }),
   Object.freeze({ provider: 'Google', brand: 'Gemini', prefixes: Object.freeze(['google', 'gemini']) }),
   Object.freeze({ provider: 'Amazon', brand: 'Amazon', prefixes: Object.freeze(['amazon']) }),
+  Object.freeze({ provider: 'Amazon', brand: 'Ergo', prefixes: Object.freeze(['ergo']) }),
+  Object.freeze({ provider: 'Amazon', brand: 'Titan', prefixes: Object.freeze(['titan']) }),
   Object.freeze({ provider: 'Cursor', brand: 'Grok', prefixes: Object.freeze(['cursor-grok', 'grok']) }),
   Object.freeze({ provider: 'Cursor', brand: 'Composer', prefixes: Object.freeze(['composer']) }),
   Object.freeze({ provider: 'SpaceXAI', brand: 'Grok', prefixes: Object.freeze(['xai', 'x-ai', 'spacexai']) }),
@@ -35,3 +41,13 @@ export const FAST = 'fast';
 export const THINKING = 'thinking';
 export const EXTRA = 'extra';
 export const EXTRA_HIGH = 'extra-high';
+
+/** Verified open-weight metadata keyed by parsed provider, name, and version. */
+export const weights = Object.freeze({
+  'Amazon/Ergo/1.0': Object.freeze({ access: 'open-weight', license: 'Amazon Ergo Open-Weights License', source: 'https://www.aboutamazon.com/amazon-ergo' }),
+  'Amazon/Nova 2 Lite': Object.freeze({ access: 'closed-weight', license: 'Proprietary', source: 'https://docs.aws.amazon.com/ai/responsible-ai/nova-2-lite/overview.html' }),
+  'Alibaba/235B A22B 2507/3': Object.freeze({ access: 'open-weight', license: 'Apache-2.0', source: 'https://huggingface.co/Qwen/Qwen3-235B-A22B-Instruct-2507' }),
+  'DeepSeek/DeepSeek/3.2': Object.freeze({ access: 'open-weight', license: 'MIT', source: 'https://huggingface.co/deepseek-ai/DeepSeek-V3.2' }),
+  'OpenAI/Oss 120B': Object.freeze({ access: 'open-weight', license: 'Apache-2.0', source: 'https://openai.com/index/gpt-oss-model-card/' }),
+  'OpenAI/Oss 20B': Object.freeze({ access: 'open-weight', license: 'Apache-2.0', source: 'https://openai.com/index/gpt-oss-model-card/' }),
+});
