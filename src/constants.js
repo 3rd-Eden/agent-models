@@ -6,10 +6,15 @@ export const GEOS = Object.freeze(['global', 'us-gov', 'us', 'eu', 'au', 'jp', '
  */
 export const PROVIDERS = Object.freeze([
   Object.freeze({ provider: 'Anthropic', brand: 'Claude', prefixes: Object.freeze(['anthropic', 'claude']) }),
+  Object.freeze({ provider: 'Anthropic', brand: 'Sonnet', prefixes: Object.freeze(['claude-sonnet', 'cursor-sonnet']) }),
   Object.freeze({ provider: 'OpenAI', brand: 'GPT', prefixes: Object.freeze(['openai', 'gpt']) }),
+  Object.freeze({ provider: 'OpenAI', brand: 'O', prefixes: Object.freeze(['o']) }),
+  Object.freeze({ provider: 'OpenAI', brand: 'Omni Moderation', prefixes: Object.freeze(['omni-moderation']) }),
+  Object.freeze({ provider: 'OpenAI', brand: 'Text Embedding', prefixes: Object.freeze(['text-embedding']) }),
   Object.freeze({ provider: 'Google', brand: 'Gemini', prefixes: Object.freeze(['google', 'gemini']) }),
   Object.freeze({ provider: 'Amazon', brand: 'Amazon', prefixes: Object.freeze(['amazon']) }),
   Object.freeze({ provider: 'Amazon', brand: 'Ergo', prefixes: Object.freeze(['ergo']) }),
+  Object.freeze({ provider: 'Amazon', brand: 'Titan', prefixes: Object.freeze(['titan']) }),
   Object.freeze({ provider: 'Cursor', brand: 'Grok', prefixes: Object.freeze(['cursor-grok', 'grok']) }),
   Object.freeze({ provider: 'Cursor', brand: 'Composer', prefixes: Object.freeze(['composer']) }),
   Object.freeze({ provider: 'SpaceXAI', brand: 'Grok', prefixes: Object.freeze(['xai', 'x-ai', 'spacexai']) }),

@@ -81,7 +81,9 @@ These suffixes are deployment pins, and `parse` drops them before reading the mo
 - a leading `~` on a gateway owner, as in `~anthropic/claude-sonnet-5`
 - `@default` and `@YYYYMMDD`
 - `:batch`, `:free`, `:tee`, and a numeric revision such as `:0`
-- `-v1`, `-maas`, `-batch`, and an 8-digit date
+- `-latest`, `-v1` (except Titan model versions), `-maas`, and `-batch`
+
+An 8-digit date is returned as `date` in `YYYY-MM-DD` form. It is removed before the parser reads the model name and version.
 
 A region prefix on a Bedrock id is also dropped. The regions are `global`, `us`, `us-gov`, `eu`, `au`, `jp`, `apac`, `in`, and `ca`.
 
@@ -89,7 +91,7 @@ When the id names an owner, that owner selects the provider. `xai/grok-4.7` and 
 
 ## Format a parsed model
 
-Import `format` from `agent-models/format`. Use `{model:key}` placeholders for fields in the parsed result. A `null` field becomes an empty string.
+Import `format` from `agent-models/format`. Use `{model:key}` placeholders for fields in the parsed result. A `null` field or a missing date becomes an empty string.
 
 ```js
 import { parse } from 'agent-models/parse';
@@ -101,6 +103,9 @@ format(model, '{model:version} {model:name} - {model:provider}');
 
 format(model, 'GPT-{model:version} {model:name} · {model:provider}');
 // 'GPT-6 Luna · OpenAI'
+
+format(parse('claude-haiku-4-5-20251001'), 'Claude {model:name} {model:version} ({model:date}) · {model:provider}');
+// 'Claude Haiku 4.5 (2025-10-01) · Anthropic'
 ```
 
 ## Known providers
@@ -109,10 +114,10 @@ An id resolves when one of these prefixes matches the owner or the model family.
 
 | Provider | Prefixes |
 | --- | --- |
-| Anthropic | `anthropic`, `claude` |
-| OpenAI | `openai`, `gpt` |
+| Anthropic | `anthropic`, `claude`, `cursor-sonnet` |
+| OpenAI | `openai`, `gpt`, `o<digit>`, `omni-moderation`, `text-embedding` |
 | Google | `google`, `gemini` |
-| Amazon | `amazon` |
+| Amazon | `amazon`, `ergo`, `titan` |
 | Cursor | `cursor-grok`, `grok`, `composer` |
 | SpaceXAI | `xai`, `x-ai`, `spacexai` |
 | Meta | `muse`, `meta`, `meta-llama` |

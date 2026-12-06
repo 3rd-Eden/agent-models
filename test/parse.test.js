@@ -68,7 +68,9 @@ describe('parse', { concurrency: true }, () => {
     for (const entry of entries) {
       if (entry.id === 'auto') continue;
       const parsed = parse(entry.id);
-      assert.deepEqual(Object.keys(parsed).sort(), ['effort', 'id', 'name', 'provider', 'version']);
+      const keys = ['effort', 'id', 'name', 'provider', 'version'];
+      if (parsed.date) keys.push('date');
+      assert.deepEqual(Object.keys(parsed).sort(), keys.sort());
       assert.equal(parsed.id, entry.id);
       assert.equal(parsed.provider, providerFor(entry.id), entry.id);
       assert.equal(parsed.version === null || /^\d+(?:\.\d+)?$/.test(parsed.version), true, entry.id);
@@ -125,11 +127,30 @@ describe('parse', { concurrency: true }, () => {
       const parsed = parse(id);
       if (parsed === undefined) continue;
       assert.equal(parsed.id, id);
-      assert.deepEqual(Object.keys(parsed).sort(), ['effort', 'id', 'name', 'provider', 'version']);
+      const keys = ['effort', 'id', 'name', 'provider', 'version'];
+      if (parsed.date) keys.push('date');
+      assert.deepEqual(Object.keys(parsed).sort(), keys.sort());
       assert.ok(parsed.name.length > 0, id);
       assert.ok(parsed.provider.length > 0, id);
       assert.equal(parsed.version === null || /^\d+(?:\.\d+)?$/.test(parsed.version), true, id);
     }
+  });
+
+  it('parses less common GoCode model families and dated Claude ids', () => {
+    const expected = [
+      { id: 'claude-3-5-sonnet-20241022-alt', name: 'Sonnet Alt', version: '3.5', effort: null, provider: 'Anthropic', date: '2024-10-22' },
+      { id: 'cursor-sonnet-4-6', name: 'Sonnet', version: '4.6', effort: null, provider: 'Anthropic' },
+      { id: 'o3', name: 'O', version: '3', effort: null, provider: 'OpenAI' },
+      { id: 'omni-moderation-latest', name: 'Omni Moderation', version: null, effort: null, provider: 'OpenAI' },
+      { id: 'qwen3-235b-a22b-2507', name: '235B A22B 2507', version: '3', effort: null, provider: 'Alibaba' },
+      { id: 'text-embedding-3-large', name: 'Large', version: '3', effort: null, provider: 'OpenAI' },
+      { id: 'text-embedding-3-small', name: 'Small', version: '3', effort: null, provider: 'OpenAI' },
+      { id: 'text-embedding-ada-002', name: 'Ada', version: '002', effort: null, provider: 'OpenAI' },
+      { id: 'titan-embed-image-v1', name: 'Embed Image', version: '1', effort: null, provider: 'Amazon' },
+      { id: 'titan-embed-text-v1', name: 'Embed Text', version: '1', effort: null, provider: 'Amazon' },
+      { id: 'titan-embed-text-v2:0', name: 'Embed Text', version: '2', effort: null, provider: 'Amazon' },
+    ];
+    for (const model of expected) assert.deepEqual(parse(model.id), model);
   });
 
   it('formats parsed fields with a template', () => {
@@ -137,6 +158,9 @@ describe('parse', { concurrency: true }, () => {
     assert.equal(format(parsed, '{model:version} {model:name} - {model:provider}'), '6 Luna - OpenAI');
     assert.equal(format(parsed, 'GPT-{model:version} {model:name} · {model:provider}'), 'GPT-6 Luna · OpenAI');
     assert.equal(format(parse('kimi-k3'), '{model:name} {model:version}'), 'K3 ');
+    assert.equal(format(parsed, '{model:date}'), '');
+    assert.equal(format(parse('claude-3-5-sonnet-20241022-alt'), '{model:date}'), '2024-10-22');
+    assert.equal(format(parse('claude-haiku-4-5-20251001'), 'Claude {model:name} {model:version} ({model:date}) · {model:provider}'), 'Claude Haiku 4.5 (2025-10-01) · Anthropic');
   });
 
   it('returns undefined when the id or provider is unknown', async () => {
