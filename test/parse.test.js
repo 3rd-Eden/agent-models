@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { PROVIDERS } from '../src/constants.js';
+import { parse } from '../src/parse/index.js';
+
+const fixturesDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
+const fixturePath = path.join(fixturesDir, 'agents-models.txt');
+
+describe('parse', { concurrency: true }, () => {
+  it('reads a model id as provider, name, version, and effort', async () => {
+    const text = await readFile(fixturePath, 'utf8');
+    assert.match(text, /^Available models\n/);
+    const entries = catalog(text);
+    const ids = new Set(entries.map((entry) => entry.id));
+
+    const expected = [
+      { id: 'claude-haiku-5-5-max', name: 'Haiku', version: '5.5', effort: 'max', provider: 'Anthropic' },
+      { id: 'claude-haiku-5-5-thinking-max', name: 'Haiku', version: '5.5', effort: 'max', provider: 'Anthropic' },
+      { id: 'claude-opus-5-5-max-fast', name: 'Opus', version: '5.5', effort: 'max', provider: 'Anthropic' },
+      { id: 'claude-opus-5-thinking-high', name: 'Opus', version: '5', effort: 'high', provider: 'Anthropic' },
+      { id: 'claude-fable-5-2-max', name: 'Fable', version: '5.2', effort: 'max', provider: 'Anthropic' },
+      { id: 'claude-4.6-sonnet-medium-thinking', name: 'Sonnet', version: '4.6', effort: 'medium', provider: 'Anthropic' },
+      { id: 'claude-4.6-opus-high-thinking', name: 'Opus', version: '4.6', effort: 'high', provider: 'Anthropic' },
+      { id: 'claude-4.5-sonnet', name: 'Sonnet', version: '4.5', effort: null, provider: 'Anthropic' },
+      { id: 'claude-4-sonnet-thinking', name: 'Sonnet', version: '4', effort: null, provider: 'Anthropic' },
+      { id: 'gpt-5.3-codex-low-fast', name: 'Codex', version: '5.3', effort: 'low', provider: 'OpenAI' },
+      { id: 'gpt-5.3-codex', name: 'Codex', version: '5.3', effort: null, provider: 'OpenAI' },
+      { id: 'gpt-5.6-sol-xhigh', name: 'Sol', version: '5.6', effort: 'xhigh', provider: 'OpenAI' },
+      { id: 'gpt-5.5-extra-high', name: 'GPT', version: '5.5', effort: 'extra-high', provider: 'OpenAI' },
+      { id: 'gpt-5.2', name: 'GPT', version: '5.2', effort: null, provider: 'OpenAI' },
+      { id: 'gpt-5.2-fast', name: 'GPT', version: '5.2', effort: null, provider: 'OpenAI' },
+      { id: 'gpt-5.4-mini-none', name: 'Mini', version: '5.4', effort: 'none', provider: 'OpenAI' },
+      { id: 'gpt-5-mini', name: 'Mini', version: '5', effort: null, provider: 'OpenAI' },
+      { id: 'gemini-4-neon-low', name: 'Neon', version: '4', effort: 'low', provider: 'Google' },
+      { id: 'gemini-3.8-flash-high', name: 'Flash', version: '3.8', effort: 'high', provider: 'Google' },
+      { id: 'gemini-3.1-pro', name: 'Pro', version: '3.1', effort: null, provider: 'Google' },
+      { id: 'gemini-3-flash', name: 'Flash', version: '3', effort: null, provider: 'Google' },
+      { id: 'grok-4.7-xhigh-fast', name: 'Grok', version: '4.7', effort: 'xhigh', provider: 'Cursor' },
+      { id: 'cursor-grok-4.6-high', name: 'Grok', version: '4.6', effort: 'high', provider: 'Cursor' },
+      { id: 'composer-2.5', name: 'Composer', version: '2.5', effort: null, provider: 'Cursor' },
+      { id: 'composer-2.5-fast', name: 'Composer', version: '2.5', effort: null, provider: 'Cursor' },
+      { id: 'muse-spark-1.3-minimal', name: 'Spark', version: '1.3', effort: 'minimal', provider: 'Meta' },
+      { id: 'muse-wonder-1.0-max', name: 'Wonder', version: '1.0', effort: 'max', provider: 'Meta' },
+      { id: 'kimi-k3-low', name: 'K3', version: null, effort: 'low', provider: 'Moonshot' },
+      { id: 'kimi-k2.7-code', name: 'K2.7 Code', version: null, effort: null, provider: 'Moonshot' },
+      { id: 'glm-5.2-high', name: 'GLM', version: '5.2', effort: 'high', provider: 'Z.ai' },
+      { id: 'deepseek-v41-flash-1017-none', name: 'Flash 1017', version: '4.1', effort: 'none', provider: 'DeepSeek' },
+    ];
+
+    for (const model of expected) {
+      assert.ok(ids.has(model.id), model.id);
+      assert.deepEqual(parse(model.id), model);
+    }
+
+    const plain = parse('claude-haiku-5-5-max');
+    const thinking = parse('claude-haiku-5-5-thinking-max');
+    assert.deepEqual(details(thinking), details(plain));
+    assert.notEqual(thinking.id, plain.id);
+    assert.deepEqual(details(parse('claude-opus-5-5-max-fast')), details(parse('claude-opus-5-5-max')));
+
+    assert.equal(parse('auto'), undefined);
+
+    for (const entry of entries) {
+      if (entry.id === 'auto') continue;
+      const parsed = parse(entry.id);
+      assert.deepEqual(Object.keys(parsed).sort(), ['effort', 'id', 'name', 'provider', 'version']);
+      assert.equal(parsed.id, entry.id);
+      assert.equal(parsed.provider, providerFor(entry.id), entry.id);
+      assert.equal(parsed.version === null || /^\d+(?:\.\d+)?$/.test(parsed.version), true, entry.id);
+      assert.ok(entry.label.toLowerCase().includes(parsed.name.toLowerCase()), `${entry.id} -> ${parsed.name} / ${entry.label}`);
+    }
+  });
+
+  it('parses model ids from bedrock, vertex, openrouter, and the vercel gateway', async () => {
+    const bedrock = await catalogIds('amazon-bedrock.json');
+    const vertex = await catalogIds('google-vertex.json');
+    const vercel = await catalogIds('vercel-ai-gateway.json');
+    const openrouter = await catalogIds('openrouter.json');
+
+    assert.ok(bedrock.includes('global.amazon.ergo-1.0'));
+    assert.ok(bedrock.includes('us.amazon.ergo-1.0'));
+    assert.ok(vercel.includes('amazon/ergo-1.0'));
+    assert.ok(openrouter.includes('amazon/ergo-1.0'));
+    assert.ok(vertex.includes('claude-haiku-5-5@default'));
+    assert.ok(bedrock.length > 100);
+    assert.ok(vertex.length > 20);
+    assert.ok(vercel.length > 100);
+    assert.ok(openrouter.length > 100);
+
+    const ergo = { name: 'Ergo', version: '1.0', effort: null, provider: 'Amazon' };
+    for (const id of ['amazon.ergo-1.0', 'global.amazon.ergo-1.0', 'us.amazon.ergo-1.0', 'amazon/ergo-1.0']) {
+      assert.deepEqual(details(parse(id)), ergo);
+    }
+
+    const expected = [
+      { id: 'us.anthropic.claude-sonnet-5', name: 'Sonnet', version: '5', effort: null, provider: 'Anthropic' },
+      { id: 'au.anthropic.claude-opus-4-6-v1', name: 'Opus', version: '4.6', effort: null, provider: 'Anthropic' },
+      { id: 'deepseek.v3.2', name: 'DeepSeek', version: '3.2', effort: null, provider: 'DeepSeek' },
+      { id: 'us.xai.grok-4.7', name: 'Grok', version: '4.7', effort: null, provider: 'SpaceXAI' },
+      { id: 'claude-haiku-5-5@default', name: 'Haiku', version: '5.5', effort: null, provider: 'Anthropic' },
+      { id: 'claude-haiku-4-5@20251001', name: 'Haiku', version: '4.5', effort: null, provider: 'Anthropic' },
+      { id: 'gemini-4-neon', name: 'Neon', version: '4', effort: null, provider: 'Google' },
+      { id: 'anthropic/claude-fable-5.2', name: 'Fable', version: '5.2', effort: null, provider: 'Anthropic' },
+      { id: 'openai/gpt-4.1-fast', name: 'GPT', version: '4.1', effort: null, provider: 'OpenAI' },
+      { id: 'google/gemini-2.5-flash', name: 'Flash', version: '2.5', effort: null, provider: 'Google' },
+      { id: 'amazon/nova-2-lite', name: 'Nova 2 Lite', version: null, effort: null, provider: 'Amazon' },
+      { id: 'xai/grok-4.7', name: 'Grok', version: '4.7', effort: null, provider: 'SpaceXAI' },
+      { id: 'openai/auto', name: 'Auto', version: null, effort: null, provider: 'OpenAI' },
+      { id: 'anthropic/auto', name: 'Auto', version: null, effort: null, provider: 'Anthropic' },
+      { id: 'amazon/auto', name: 'Auto', version: null, effort: null, provider: 'Amazon' },
+    ];
+
+    const ids = new Set([...bedrock, ...vertex, ...vercel, ...openrouter]);
+    for (const model of expected) {
+      if (model.name !== 'Auto') assert.ok(ids.has(model.id), model.id);
+      assert.deepEqual(parse(model.id), model);
+    }
+
+    for (const id of ids) {
+      const parsed = parse(id);
+      if (parsed === undefined) continue;
+      assert.equal(parsed.id, id);
+      assert.deepEqual(Object.keys(parsed).sort(), ['effort', 'id', 'name', 'provider', 'version']);
+      assert.ok(parsed.name.length > 0, id);
+      assert.ok(parsed.provider.length > 0, id);
+      assert.equal(parsed.version === null || /^\d+(?:\.\d+)?$/.test(parsed.version), true, id);
+    }
+  });
+
+  it('returns undefined when the id or provider is unknown', async () => {
+    assert.equal(parse(''), undefined);
+    assert.equal(parse('   '), undefined);
+    assert.equal(parse('not-a-model'), undefined);
+    assert.equal(parse('claude-opus-4-8[context=1m,effort=high]'), undefined);
+    assert.equal(parse('fish-audio/s1'), undefined);
+  });
+});
+
+async function catalogIds(file) {
+  const json = JSON.parse(await readFile(path.join(fixturesDir, file), 'utf8'));
+  const models = Array.isArray(json.data) ? json.data : Object.values(json.models);
+  return models.map((model) => model.id);
+}
+
+function details(model) {
+  return { name: model.name, version: model.version, effort: model.effort, provider: model.provider };
+}
+
+function catalog(text) {
+  const entries = [];
+  for (const line of text.split('\n')) {
+    const match = /^(\S+) - (.+)$/.exec(line.trim());
+    if (!match) continue;
+    entries.push({
+      id: match[1],
+      label: match[2].replace(/\s*\((?:current|default)(?:,\s*(?:current|default))?\)\s*$/, '').trim(),
+    });
+  }
+  return entries;
+}
+
+function providerFor(id) {
+  let found;
+  for (const entry of PROVIDERS) {
+    for (const prefix of entry.prefixes) {
+      if (id !== prefix && !id.startsWith(`${prefix}-`)) continue;
+      if (found && found.prefix.length >= prefix.length) continue;
+      found = { provider: entry.provider, prefix };
+    }
+  }
+  assert.ok(found, id);
+  return found.provider;
+}

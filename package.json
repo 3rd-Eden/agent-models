@@ -1,0 +1,33 @@
+{
+  "name": "agent-models",
+  "version": "0.0.0",
+  "description": "A set of tools for parsing, extracting details from models, or pairing models",
+  "keywords": [
+    "agent",
+    "models",
+    "parsing",
+    "extract",
+    "adversarial",
+    "pairing"
+  ],
+  "homepage": "https://github.com/3rd-Eden/agent-models#readme",
+  "bugs": {
+    "url": "https://github.com/3rd-Eden/agent-models/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/3rd-Eden/agent-models.git"
+  },
+  "license": "MIT",
+  "author": "Arnout Kazemier",
+  "type": "module",
+  "exports": {
+    "./parse": "./src/parse/index.js"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "node --test --test-reporter spec \"test/**/*.test.js\""
+  }
+}
