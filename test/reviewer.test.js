@@ -39,7 +39,7 @@ test('discover the installed route and list models without starting a review', {
   const bin = join(dir, 'grok');
   writeFileSync(bin, '#!/bin/sh\n[ "$1" = models ] || exit 9\nprintf "%s\\n" "Available models:" "  - default" "  - claude-fable-5-2" "  * grok-4.7 (default)"\n');
   chmodSync(bin, 0o755);
-  const env = { ...process.env, PATH: dir };
+  const env = { ...process.env, PATH: dir, OPENAI_BASE_URL: '' };
   assert.deepEqual(call(['discover'], env).routes.map(r => r.route), ['grok-build']);
   assert.deepEqual(call(['discover', '--route', 'grok-build'], env).candidates, [
     { id: fable.id, route: 'grok-build', access: 'listed' },

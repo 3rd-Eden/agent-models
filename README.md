@@ -89,7 +89,9 @@ Composer, Auto, Codex, Grok 4.5 and 4.6, Muse, and Kimi K2.7 Code have no price 
 
 ## Discover a reviewer
 
-Run `agent-models discover` to find supported CLIs on PATH. Read a relevant catalog with `agent-models discover --route grok-build`. CLI catalogs return `listed` candidates and do not start a review. The PATH search covers executable files on POSIX and native .exe and .com files on Windows. Add host-only tools and Windows script shims to the inventory from the session. For a route with `catalog: "session"`, get exact IDs from the host's session. Include callable native reviewers with route `native`.
+Run `agent-models discover` to find supported CLIs on PATH and a configured OpenAI-compatible gateway. Listing routes is offline. Read a catalog with a command such as `agent-models discover --route grok-build`. Each catalog entry has access `listed` until the caller confirms access for that account.
+
+The PATH search covers executable files on POSIX and native .exe and .com files on Windows. Add host-only tools and Windows script shims to the inventory from the session. For a route with `catalog: "session"`, get exact IDs from the host's session. Include callable native reviewers with route `native`.
 
 Pass one inventory to the selector. The same functions are available from `agent-models/discover` and `agent-models/reviewer`.
 
@@ -100,6 +102,37 @@ agent-models reviewer --model gpt-6.2-astra --inventory '{"candidates":[{"id":"c
 This returns Grok 4.7 with `tier: "expensive"`, `reviewerTier: "low"`, and `match: "cross-tier"`. Set `available` only with evidence for that route and account. A user statement or a successful review can supply this evidence. Mark an entitlement rejection `denied`. Set the same optional `account` label on wrappers that share the entitlement. A denial then applies to that model across those wrappers. Without a label it applies to the route alone. Omit candidates outside the user's allowed set.
 
 The selector checks available models first. Within each access group it prefers the source price tier, then native dispatch. It uses the provider order below to break ties. A catalog-only choice keeps its `listed` status. Use `--strict` to require the same price tier. A known source with no eligible rival returns `reviewer: null`. An unknown source returns JSON `null`. The output preserves the route and full launch ID. Supply the optional upstream `model` for gateway IDs.
+
+### OpenAI-compatible gateways
+
+Discovery uses the OpenAI client's `baseURL` when you supply a client. Otherwise it reads `OPENAI_BASE_URL`. A custom HTTP or HTTPS endpoint adds the `openai-gateway` route. An unset URL or the standard OpenAI endpoint leaves that route out.
+
+Some gateways advertise a deployment name such as `review-prod`. Map that name to its upstream model so the selector can compare providers and price tiers. An explicit mapping takes precedence over the optional `upstream_model` field in a gateway's catalog. If neither supplies a mapping, the selector uses the advertised ID. An opaque ID with no known price tier stays in the catalog.
+
+```js
+import OpenAI from 'openai';
+import { discover } from 'agent-models/discover';
+import { reviewer } from 'agent-models/reviewer';
+
+const client = new OpenAI({ baseURL: 'https://gateway.example.com/tenant/v1' });
+const catalog = await discover('openai-gateway', {
+  client,
+  aliases: { 'review-prod': 'claude-fable-5-2' },
+});
+const match = reviewer('gpt-6.2-astra', catalog, { strict: true });
+if (match?.reviewer) {
+  await client.chat.completions.create({
+    model: match.reviewer.id, // The gateway accepts review-prod.
+    messages: [{ role: 'user', content: 'Review this proposed change.' }],
+  });
+}
+```
+
+With a client, discovery calls `client.models.list()` with the client's authentication. From the CLI, set `OPENAI_BASE_URL` to the full API root, including any tenant path and API version. Discovery sends `GET` to the `models` collection under that root and uses `OPENAI_API_KEY` for bearer authentication when set.
+
+```sh
+agent-models discover --route openai-gateway --aliases '{"review-prod":"claude-fable-5-2"}'
+```
 
 ## Choose a reviewer
 
@@ -229,13 +262,13 @@ npx agent-models parse --model claude-haiku-5-5-max
 | `parse` | `model` is the ID to parse. |
 | `format` | Pass `template` and exactly one of `model` or `parsed`. `parsed` is the object that `parse` prints. |
 | `tier`, `adversarial` | `model` is the starting model. `list` holds the candidate IDs and defaults to `[]`. For `adversarial`, `judge` requests a third provider. |
-| `discover` | Omit `route` to find installed CLIs. Supply a route to read its catalog. |
+| `discover` | Omit `route` to list installed CLIs and the configured gateway. Supply a route to read its catalog. For `openai-gateway`, `aliases` maps deployment IDs to upstream models. |
 | `reviewer` | Pass the source `model` and an `inventory` with candidates. Set `strict` to require the same price tier. |
 | `lookup-rate`, `cost` | `model` is an exact ID. Both commands use the bundled card unless you supply `card`. For `cost`, pass a count for each category the card prices. |
 | `rate-card` | Prints the bundled card, including the exact IDs. |
 | `is-custom-rate-card` | Pass `card` to check a custom card. |
 
-In JSON, use an array of strings for `list` and numbers for token counts. With flags, repeat `--list` once per ID. The `--parsed`, `--inventory`, and `--card` flags accept inline JSON or a file such as `@./file.json`.
+In JSON, use an array of strings for `list` and numbers for token counts. With flags, repeat `--list` once per ID. The `--parsed`, `--inventory`, `--aliases`, and `--card` flags accept inline JSON or a file such as `@./file.json`.
 
 A successful command writes one JSON value followed by a newline. Scripts can read it with `JSON.parse`. A JavaScript result of `undefined` appears as `null` with exit code 0. Invalid fields cause a nonzero exit. The error names the field and shows an example argument object.
 

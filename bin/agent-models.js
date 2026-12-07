@@ -88,10 +88,13 @@ const commands = [
   },
   {
     name: 'discover',
-    description: 'Find installed reviewer CLIs. Supply a route to read its model catalog.',
+    description: 'Find reviewer CLIs and the configured OpenAI gateway. Supply a route to read its model catalog.',
     example: {},
-    args: { route: { type: 'string', description: 'Route from discover. Session catalogs need input from the host.' } },
-    run: ({ route }) => discover(route),
+    args: {
+      route: { type: 'string', description: 'Route from discover. Use openai-gateway for OPENAI_BASE_URL.' },
+      aliases: { type: 'json', description: 'For openai-gateway, map exact deployment IDs to upstream model IDs.' },
+    },
+    run: ({ route, aliases }) => discover(route, { aliases }),
   },
   {
     name: 'reviewer',
@@ -188,7 +191,7 @@ for (const spec of commands) {
    * @returns {Promise<void>}
    */
   command.action(async function action(options) {
-    emit(spec.run(await resolveArgs(spec, options, this)));
+    emit(await spec.run(await resolveArgs(spec, options, this)));
   });
 }
 

@@ -43,5 +43,8 @@
   "dependencies": {
     "commander": "15.1.0",
     "replaces": "1.0.2"
+  },
+  "devDependencies": {
+    "openai": "7.71.0"
   }
 }
