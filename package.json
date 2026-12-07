@@ -25,6 +25,8 @@
     "./parse": "./src/parse/index.js",
     "./format": "./src/format/index.js",
     "./tier": "./src/tier/index.js",
+    "./discover": "./src/discover/index.js",
+    "./reviewer": "./src/reviewer/index.js",
     "./adversarial": "./src/adversarial/index.js",
     "./rates": "./src/rates/index.js"
   },

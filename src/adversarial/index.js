@@ -18,7 +18,7 @@ const DEFAULT_ORDER = ['Anthropic', 'OpenAI', 'Google'];
  *
  * @param {string} model Model id, or a loose name such as `haiku 5.5`.
  * @param {string[]} list Candidate model ids. The queried provider and family name are left out.
- * @param {{ judge?: boolean }} [options] Pass `{ judge: true }` to add a third provider. Other values omit `judge`.
+ * @param {{ judge?: boolean, fallback?: boolean }} [options] Enable a third provider as judge or allow another band when no same-band rival exists.
  * @returns {{ tier: 'default' | 'low' | 'mid' | 'high' | 'expensive', adversarial: string[], judge?: string[] } | undefined} The band, the rival ids, and judge ids when requested. Undefined when the model has no single price.
  */
 export function adversarial(model, list, options) {
@@ -48,8 +48,13 @@ export function adversarial(model, list, options) {
   }
 
   const preferred = preference(selfProviders);
-  const rival = firstProvider(preferred, grouped, selfProviders, (group) => group.same.length);
-  const result = { tier: query.tier, adversarial: grouped.get(rival)?.same ?? [] };
+  let band = 'same';
+  let rival = firstProvider(preferred, grouped, selfProviders, (group) => group.same.length);
+  if (!rival && options?.fallback === true) {
+    band = 'other';
+    rival = firstProvider(preferred, grouped, selfProviders, (group) => group.other.length);
+  }
+  const result = { tier: query.tier, adversarial: grouped.get(rival)?.[band] ?? [] };
   if (options?.judge === true) {
     result.judge = [];
     if (rival) {
