@@ -1,8 +1,8 @@
 # agent-models
 
-Parse an AI model id into its name, version, effort, provider, and known weight data. Format parsed results with a template. Find peers in the same cost band and estimate token costs.
+Parse an AI model id into its name, version, effort, provider, and known weight data. Format parsed results with a template. Find peers in the same cost band, pair an adversarial reviewer, and estimate token costs.
 
-This package is ESM. It exports `agent-models/parse`, `agent-models/format`, `agent-models/tier`, and `agent-models/rates`.
+This package is ESM. It exports `agent-models/parse`, `agent-models/format`, `agent-models/tier`, `agent-models/adversarial`, and `agent-models/rates`. The `agent-models` command exposes the same functions.
 
 ## Install
 
@@ -22,6 +22,26 @@ parse('claude-haiku-5-5-max');
 //   provider: 'Anthropic'
 // }
 ```
+
+## CLI
+
+`agent-models <command> --json '<object>'` calls that export. `agent-models schema` prints every command's fields and a working example. Pass that example to `--json`.
+
+Stdout is one JSON value and a newline. Read it with `JSON.parse`. When the function returns `undefined`, stdout is `null` and the exit code is 0. A payload that does not match the schema exits non-zero. The error names the field and repeats the example object.
+
+Pipe the same object on stdin when you pass no flags. In `--json` and on stdin, `list` is an array of strings and counts are numbers. The same fields are flags: repeat `--list` once per id. A `json` field is inline JSON, or `@./file.json`.
+
+```bash
+npx agent-models schema
+
+npx agent-models adversarial --json '{"model":"gpt-6.2-sol-high","list":["claude-sonnet-5-5-high","gemini-4-neon-low"],"judge":true}'
+
+npx agent-models cost --json '{"model":"xai/grok-4.7","input":100000,"output":50000,"cached":0}'
+
+npx agent-models parse --model claude-haiku-5-5-max
+```
+
+`format` needs `template` and either `model` (an id to parse) or `parsed` (the object `parse` prints). `tier` and `adversarial` take the model under review in `model` and the pool in `list`. `list` defaults to `[]`. `judge` adds a third provider, and the result includes `judge` only when it is true. `lookup-rate` and `cost` use the bundled card unless `card` is set. For those two, `model` is an exact id from the card. Pass `input`, `output`, and `cached` for every bucket that card prices, using `0` when a bucket had no usage. A missing priced bucket returns `null`.
 
 ## `parse(modelId)`
 
@@ -151,6 +171,54 @@ tier('haiku 5.5', [
 
 tier('claude-fable-5-2-max', []);
 // { tier: 'expensive', models: [] }
+```
+
+## Pair an adversarial reviewer
+
+Import `adversarial` from `agent-models/adversarial`. `adversarial(model, list)` reads `model` the same way `tier` does. It returns one other provider from that cost band, the rival that reviews or builds beside the named model.
+
+The queried provider is left out, so Sol stays apart from Terra. A shared family name is left out across providers, so SpaceXAI Grok stays apart from Cursor Grok. Every matching id from the chosen provider is returned, in list order. Effort is ignored.
+
+| Input provider | Rival order |
+| --- | --- |
+| OpenAI | Anthropic, then Google, then the rest of the list |
+| Anthropic | OpenAI, then Google, then the rest of the list |
+| Google | Anthropic, then OpenAI, then the rest of the list |
+| Anyone else | Anthropic, then OpenAI, then Google, then the rest of the list |
+
+Pass `{ judge: true }` to add a third provider as a tie-breaker. The judge is a provider other than the named model and other than the rival. Google is preferred. The judge uses its same-band ids when it has any. Otherwise every priced id from that provider in the list is returned, in list order, so Neon can judge Luna and Haiku.
+
+A name that spans bands, or a model with no price, returns `undefined`. A known model with no rival returns an empty `adversarial` list. A judge is a third provider, so judge mode with no rival also returns an empty `judge` list. With a rival and no third provider, `judge` is an empty list.
+
+```js
+import { adversarial } from 'agent-models/adversarial';
+
+adversarial('gpt-6.2-sol-high', [
+  'claude-sonnet-5-5-high',
+  'claude-4.6-sonnet-medium',
+  'gemini-4-neon-low',
+  'gemini-3-flash',
+  'gpt-5.6-terra-low',
+  'kimi-k3-low',
+]);
+// { tier: 'mid', adversarial: ['claude-sonnet-5-5-high', 'claude-4.6-sonnet-medium'] }
+
+adversarial('gpt-6.2-sol-high', [
+  'claude-sonnet-5-5-high',
+  'claude-4.6-sonnet-medium',
+  'gemini-4-neon-low',
+  'gemini-3-flash',
+  'gpt-5.6-terra-low',
+  'kimi-k3-low',
+], { judge: true });
+// {
+//   tier: 'mid',
+//   adversarial: ['claude-sonnet-5-5-high', 'claude-4.6-sonnet-medium'],
+//   judge: ['gemini-4-neon-low'],
+// }
+
+adversarial('haiku 5.5', ['gpt-6-luna-high', 'gemini-4-neon-low', 'gemini-3-flash'], { judge: true });
+// { tier: 'default', adversarial: ['gpt-6-luna-high'], judge: ['gemini-4-neon-low', 'gemini-3-flash'] }
 ```
 
 ## Look up rates and estimate cost

@@ -186,16 +186,31 @@ describe('parse', { concurrency: true }, () => {
   });
 });
 
+/**
+ * Read model ids from a JSON catalog fixture.
+ * @param {string} file File name inside `test/fixtures`.
+ * @returns {Promise<string[]>} The `id` of each model in the file.
+ */
 async function catalogIds(file) {
   const json = JSON.parse(await readFile(path.join(fixturesDir, file), 'utf8'));
   const models = Array.isArray(json.data) ? json.data : Object.values(json.models);
   return models.map((model) => model.id);
 }
 
+/**
+ * The parsed fields a catalog assertion compares.
+ * @param {NonNullable<ReturnType<typeof parse>>} model Parsed model. The caller has already rejected undefined.
+ * @returns {{ name: string, version: string | null, effort: string | null, provider: string }} Name, version, effort, and provider.
+ */
 function details(model) {
   return { name: model.name, version: model.version, effort: model.effort, provider: model.provider };
 }
 
+/**
+ * Split a fixture catalog into ids and the label that follows the dash.
+ * @param {string} text Lines shaped as `id - label`.
+ * @returns {{ id: string, label: string }[]} One entry per matching line. Current and default markers are removed from the label.
+ */
 function catalog(text) {
   const entries = [];
   for (const line of text.split('\n')) {
@@ -209,6 +224,11 @@ function catalog(text) {
   return entries;
 }
 
+/**
+ * The provider whose prefix matches `id`. A longer prefix wins.
+ * @param {string} id Lowercased model id or owner prefix.
+ * @returns {string} The matching provider. The test fails when none matches.
+ */
 function providerFor(id) {
   let found;
   for (const entry of PROVIDERS) {

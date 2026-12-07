@@ -21,6 +21,7 @@ const xai = 'https://docs.grok.com/developers/models/grok-4.7';
  * Dated standard text prices in USD per million tokens. Full rates use the
  * short-context price where a provider sets thresholds. Output-only rows are
  * reference prices for tier classification.
+ * @type {Readonly<{ date: string, currency: string, unit: 'tokens', per: number, rows: readonly RateRow[] }>}
  */
 export const rateCard = Object.freeze({
   date: '2026-12-07',

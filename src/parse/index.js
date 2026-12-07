@@ -4,12 +4,32 @@ const ID_PATTERN = /^[~a-z0-9]+(?:[./:@-][~a-z0-9]+)*$/;
 const GEO_PATTERN = new RegExp(`^(?:${GEOS.join('|')})\\.([a-z0-9-]+)\\.(.+)$`);
 
 /**
+ * Known weight access for one parsed model. Absent `weights` means unknown, not closed.
+ * @typedef {object} ModelWeights
+ * @property {'open-weight' | 'closed-weight'} access Whether the weights are published.
+ * @property {string} license License name.
+ * @property {string} source Page that states the access and license.
+ */
+
+/**
+ * A model id split into display fields.
+ * @typedef {object} ParsedModel
+ * @property {string} id Trimmed input.
+ * @property {string} name Display name, such as Haiku or Grok.
+ * @property {string | null} version Version such as `5.5`, or null when the id has none.
+ * @property {string | null} effort `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `extra-high`, `max`, or null.
+ * @property {string} provider Company that owns the model.
+ * @property {string} [date] Snapshot date as `YYYY-MM-DD`, present when the id contains an 8-digit date.
+ * @property {ModelWeights} [weights] Known weight access.
+ */
+
+/**
  * Split a model id into the model name, version, effort, and provider.
  * `claude-haiku-5-5-max` is Haiku 5.5 at effort max, from Anthropic.
  * `global.amazon.ergo-1.0` is Ergo 1.0, from Amazon.
  *
- * @param {string} modelId
- * @returns {{ id: string, name: string, version: string | null, effort: string | null, provider: string, date?: string, weights?: { access: 'open-weight' | 'closed-weight', license: string, source: string } } | undefined}
+ * @param {string} modelId Model id. Matching ignores case.
+ * @returns {ParsedModel | undefined} The parsed fields, or undefined when the id is empty, unreadable, or from an unknown provider.
  */
 export function parse(modelId) {
   const id = modelId.trim();
@@ -101,9 +121,9 @@ export function parse(modelId) {
 
 /**
  * The provider whose prefix matches `value`. A longer prefix wins, so `cursor-grok` matches before `grok`.
- * @param {string} value
- * @param {boolean} exact - Match the whole value. Otherwise also match a `prefix-` start.
- * @returns {{ provider: string, brand: string, prefix: string } | undefined}
+ * @param {string} value Owner segment or model slug, already lowercased.
+ * @param {boolean} exact Match the whole value. Otherwise also match a `prefix-` start.
+ * @returns {{ provider: string, brand: string, prefix: string } | undefined} The winning provider, or undefined when no prefix matches.
  */
 function findProvider(value, exact) {
   let found;
@@ -122,8 +142,8 @@ function findProvider(value, exact) {
 /**
  * Remove a trailing effort token from the id parts.
  * `extra-high` is two tokens. Any other effort is one token from `EFFORTS`.
- * @param {string[]} parts - Id segments. The effort tokens are removed when one is found.
- * @returns {string | null}
+ * @param {string[]} parts Id segments. The effort tokens are removed when one is found.
+ * @returns {string | null} The effort that was removed, or null when the tail is not an effort.
  */
 function takeEffort(parts) {
   if (parts.at(-2) === EXTRA && parts.at(-1) === 'high') {
@@ -142,9 +162,9 @@ function takeEffort(parts) {
 }
 
 /**
- * Join id segments into a display name.
- * @param {string[]} parts
- * @returns {string}
+ * Join id segments into a display name. Size tokens such as `k2.7` stay uppercase.
+ * @param {string[]} parts Id segments that belong to the name.
+ * @returns {string} The segments joined with spaces, each word capitalized.
  */
 function title(parts) {
   return parts.map((part) => /^(?:[ak]\d[\d.]*[bm]?|\d+[bm])$/i.test(part)
@@ -154,8 +174,8 @@ function title(parts) {
 
 /**
  * A version token is an integer or a dotted pair, such as `5` or `5.5`.
- * @param {string} token
- * @returns {boolean}
+ * @param {string} token One id segment.
+ * @returns {boolean} Whether `token` is a version.
  */
 function isVersion(token) {
   return /^\d+(?:\.\d+)?$/.test(token);
@@ -163,8 +183,8 @@ function isVersion(token) {
 
 /**
  * An integer token. Two of these in a row are a split version, so `5-5` is `5.5`.
- * @param {string} token
- * @returns {boolean}
+ * @param {string} token One id segment.
+ * @returns {boolean} Whether `token` is only digits.
  */
 function isInt(token) {
   return /^\d+$/.test(token);
