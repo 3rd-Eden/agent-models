@@ -1,6 +1,6 @@
 {
   "name": "agent-models",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A set of tools for parsing, extracting details from models, or pairing models",
   "keywords": [
     "agent",
@@ -25,15 +25,21 @@
     "./parse": "./src/parse/index.js",
     "./format": "./src/format/index.js",
     "./tier": "./src/tier/index.js",
+    "./adversarial": "./src/adversarial/index.js",
     "./rates": "./src/rates/index.js"
   },
+  "bin": {
+    "agent-models": "./bin/agent-models.js"
+  },
   "files": [
-    "src"
+    "src",
+    "bin"
   ],
   "scripts": {
     "test": "node --test --test-reporter spec \"test/**/*.test.js\""
   },
   "dependencies": {
+    "commander": "15.1.0",
     "replaces": "1.0.2"
   }
 }

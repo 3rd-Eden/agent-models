@@ -1,8 +1,8 @@
 # agent-models
 
-Parse an AI model id into its name, version, effort, provider, and known weight data. Format parsed results with a template. Find peers in the same cost band and estimate token costs.
+Parse an AI model id into its name, version, effort, provider, and known weight data. Format parsed results with a template. Find peers in the same cost band, pair an adversarial reviewer, and estimate token costs.
 
-This package is ESM. It exports `agent-models/parse`, `agent-models/format`, `agent-models/tier`, and `agent-models/rates`.
+This package is ESM. It exports `agent-models/parse`, `agent-models/format`, `agent-models/tier`, `agent-models/adversarial`, and `agent-models/rates`. The `agent-models` command exposes the same functions.
 
 ## Install
 
@@ -21,6 +21,192 @@ parse('claude-haiku-5-5-max');
 //   effort: 'max',
 //   provider: 'Anthropic'
 // }
+```
+
+## CLI
+
+Run `agent-models` after install, or `npx agent-models` without a global install. Each subcommand calls one export. Read stdout with `JSON.parse`. It is one JSON value followed by a newline.
+
+When the function returns `undefined`, stdout is `null` and the process exits 0. `false` from `is-custom-rate-card` also exits 0. `--help` and a usage error go to stderr and exit non-zero. Stdout is empty in that case. A usage error is a missing required argument, `--model` together with `--parsed`, a count that is not a nonnegative number, JSON that does not parse, or a `--card` path that cannot be read.
+
+In a shell, quote any argument that contains a space, `{`, `[`, or `"`. Pass each candidate model id as its own argument. A JSON array in one argument is a single id, and the list stays one item long. Token counts are plain numbers: `100000`. `100_000` and `100,000` are usage errors.
+
+### `parse`
+
+```text
+agent-models parse <modelId>
+```
+
+| Argument | Required | Supply |
+| --- | --- | --- |
+| `modelId` | yes | One model id, such as `claude-haiku-5-5-max`. |
+
+Prints the parsed object. An empty id, an id the parser cannot read, or an unknown provider prints `null`.
+
+```bash
+npx agent-models parse claude-haiku-5-5-max
+# {"id":"claude-haiku-5-5-max","name":"Haiku","version":"5.5","effort":"max","provider":"Anthropic"}
+```
+
+### `format`
+
+```text
+agent-models format <template> --model <modelId>
+agent-models format <template> --parsed <json>
+agent-models format <template> < parsed.json
+```
+
+| Argument | Required | Supply |
+| --- | --- | --- |
+| `template` | yes | Text with `{model:key}` placeholders. Keys are `id`, `name`, `version`, `effort`, `provider`, and `date`. A `null` field or a missing date becomes an empty string. |
+| `--model` | one model source | A model id. The command parses it, then fills the template. An id that does not parse prints `null`. |
+| `--parsed` | one model source | One JSON object, the parsed model, as a single argument. |
+| stdin | one model source | That same JSON object, used when neither flag is set. |
+
+Pass one model source. The object uses the fields `parse` prints. `version` and `effort` are JSON `null` when the id has none. Include `date` when the id has one. Stdout is a JSON string, including the quotes.
+
+```bash
+npx agent-models format '{model:version} {model:name} - {model:provider}' --model gpt-6-luna
+# "6 Luna - OpenAI"
+
+npx agent-models parse gpt-6-luna | npx agent-models format '{model:name}'
+# "Luna"
+
+npx agent-models format '{model:name}' --parsed '{"id":"gpt-6-luna","name":"Luna","version":"6","effort":null,"provider":"OpenAI"}'
+# "Luna"
+```
+
+### `tier`
+
+```text
+agent-models tier <model> [id ...]
+```
+
+| Argument | Required | Supply |
+| --- | --- | --- |
+| `model` | yes | The model to place. An id, or a loose name such as `haiku 5.5`. Quote a name that contains a space. |
+| `id` | no | A candidate model id. Repeat the argument once per candidate. No ids means an empty list. |
+
+The first argument is the model you asked about. Every later argument is a candidate. Prints `{ "tier", "models" }`. `models` keeps your list order and leaves the queried family out. A name that spans bands, or a model with no price, prints `null`.
+
+```bash
+npx agent-models tier "haiku 5.5" gpt-6-luna-high gpt-6-luna-low-fast claude-haiku-5-5-max gemini-3-flash claude-fable-5-2-max
+# {"tier":"default","models":["gpt-6-luna-high","gpt-6-luna-low-fast"]}
+```
+
+### `adversarial`
+
+```text
+agent-models adversarial <model> [id ...]
+agent-models adversarial <model> --judge [id ...]
+```
+
+| Argument | Required | Supply |
+| --- | --- | --- |
+| `model` | yes | The model a rival should review. Same values as `tier`: an id or a loose name. |
+| `id` | no | A candidate model id. Repeat once per model in the pool. No ids means an empty pool. |
+| `--judge` | no | A bare flag with no value. It asks for a third provider. Leave the flag out and the result has no `judge` field. |
+
+The first argument is the model under review. Every later id is a model the command may choose. `--judge` can sit before those ids. Pass it alone. A word after it is another candidate id, so `--judge true` adds a candidate named `true`.
+
+Prints `{ "tier", "adversarial" }`, and `judge` when the flag is set. A name that spans bands, or a model with no price, prints `null`. A known model with no rival prints `"adversarial": []`.
+
+```bash
+npx agent-models adversarial gpt-6.2-sol-high claude-sonnet-5-5-high claude-4.6-sonnet-medium gemini-4-neon-low gemini-3-flash gpt-5.6-terra-low kimi-k3-low
+# {"tier":"mid","adversarial":["claude-sonnet-5-5-high","claude-4.6-sonnet-medium"]}
+
+npx agent-models adversarial gpt-6.2-sol-high --judge claude-sonnet-5-5-high claude-4.6-sonnet-medium gemini-4-neon-low gemini-3-flash gpt-5.6-terra-low kimi-k3-low
+# {"tier":"mid","adversarial":["claude-sonnet-5-5-high","claude-4.6-sonnet-medium"],"judge":["gemini-4-neon-low"]}
+```
+
+### `lookup-rate`
+
+```text
+agent-models lookup-rate <model>
+agent-models lookup-rate <model> --card <file>
+```
+
+| Argument | Required | Supply |
+| --- | --- | --- |
+| `model` | yes | An exact id from the card, such as `xai/grok-4.7` or `grok-4.7`. A loose name such as `grok 4.7` matches nothing. |
+| `--card` | no | A path to custom rate card JSON. `-` reads that JSON from stdin. Leave `--card` out to use the bundled card. |
+
+Prints the rate object: `source`, `date`, `currency`, `per`, `unit`, and the priced buckets. An id the card does not list prints `null`.
+
+```bash
+npx agent-models lookup-rate xai/grok-4.7
+# {"source":"https://docs.grok.com/developers/models/grok-4.7","date":"2026-12-07","currency":"USD","per":1000000,"unit":"tokens","output":6,"input":2,"cached":0.5,"maxInputTokens":200000}
+```
+
+### `cost`
+
+```text
+agent-models cost <model> --input <count> --output <count> --cached <count>
+agent-models cost <model> --input <count> --output <count> --cached <count> --card <file>
+```
+
+| Argument | Required | Supply |
+| --- | --- | --- |
+| `model` | yes | An exact id, same rule as `lookup-rate`. |
+| `--input` | for each bucket the rate prices | Uncached input tokens. Use `0` when that bucket had no usage. |
+| `--output` | for each bucket the rate prices | Generated output tokens. |
+| `--cached` | for each bucket the rate prices | Cache-read tokens. |
+| `--card` | no | Same as `lookup-rate`. Leave it out to use the bundled card. |
+
+The bundled card prices `input`, `output`, and `cached`. Pass all three counts, including zeros. A missing priced bucket prints `null` and exits 0. A negative count, or a count with `_` or `,`, exits non-zero.
+
+```bash
+npx agent-models cost xai/grok-4.7 --input 100000 --output 50000 --cached 0
+# {"value":0.5,"currency":"USD","entries":null,"provenance":{"kind":"estimate","source":"https://docs.grok.com/developers/models/grok-4.7","date":"2026-12-07","currency":"USD","model":"xai/grok-4.7"}}
+```
+
+### `rate-card`
+
+```text
+agent-models rate-card
+```
+
+Takes no arguments. Prints the bundled card: `date`, `currency`, `unit`, `per`, and `rows`. Read `rows[].ids` for the exact ids `lookup-rate` and `cost` accept.
+
+### `is-custom-rate-card`
+
+```text
+agent-models is-custom-rate-card --card <file>
+```
+
+| Argument | Required | Supply |
+| --- | --- | --- |
+| `--card` | yes | A path to rate card JSON, or `-` to read that JSON from stdin. |
+
+Prints `true` or `false`.
+
+### Custom rate card
+
+`--card <file>` and `--card -` read this JSON. `source`, `date`, `currency`, and `models` are required. `per` is optional and defaults to `1000000`. Each key under `models` is the exact `<model>` you pass to `lookup-rate` or `cost`. Each row lists the buckets its source prices: any non-empty mix of `input`, `output`, and `cached`.
+
+```json
+{
+  "source": "https://cursor.com/docs/models/grok-4-7",
+  "date": "2026-12-07",
+  "currency": "USD",
+  "models": {
+    "grok-4.7[context=256k,reasoning_effort=high,fast=true]": {
+      "input": 4,
+      "output": 12,
+      "cached": 1
+    }
+  }
+}
+```
+
+```bash
+npx agent-models is-custom-rate-card --card ./card.json
+# true
+
+npx agent-models cost 'grok-4.7[context=256k,reasoning_effort=high,fast=true]' --input 1000000 --output 500000 --cached 0 --card ./card.json
+# {"value":10,"currency":"USD","entries":null,"provenance":{"kind":"estimate","source":"https://cursor.com/docs/models/grok-4-7","date":"2026-12-07","currency":"USD","model":"grok-4.7[context=256k,reasoning_effort=high,fast=true]"}}
+
+npx agent-models lookup-rate 'grok-4.7[context=256k,reasoning_effort=high,fast=true]' --card - < ./card.json
 ```
 
 ## `parse(modelId)`
@@ -151,6 +337,54 @@ tier('haiku 5.5', [
 
 tier('claude-fable-5-2-max', []);
 // { tier: 'expensive', models: [] }
+```
+
+## Pair an adversarial reviewer
+
+Import `adversarial` from `agent-models/adversarial`. `adversarial(model, list)` reads `model` the same way `tier` does. It returns one other provider from that cost band, the rival that reviews or builds beside the named model.
+
+The queried provider is left out, so Sol stays apart from Terra. A shared family name is left out across providers, so SpaceXAI Grok stays apart from Cursor Grok. Every matching id from the chosen provider is returned, in list order. Effort is ignored.
+
+| Input provider | Rival order |
+| --- | --- |
+| OpenAI | Anthropic, then Google, then the rest of the list |
+| Anthropic | OpenAI, then Google, then the rest of the list |
+| Google | Anthropic, then OpenAI, then the rest of the list |
+| Anyone else | Anthropic, then OpenAI, then Google, then the rest of the list |
+
+Pass `{ judge: true }` to add a third provider as a tie-breaker. The judge is a provider other than the named model and other than the rival. Google is preferred. The judge uses its same-band ids when it has any. Otherwise every priced id from that provider in the list is returned, in list order, so Neon can judge Luna and Haiku.
+
+A name that spans bands, or a model with no price, returns `undefined`. A known model with no rival returns an empty `adversarial` list. With judge mode on and no third provider, `judge` is an empty list.
+
+```js
+import { adversarial } from 'agent-models/adversarial';
+
+adversarial('gpt-6.2-sol-high', [
+  'claude-sonnet-5-5-high',
+  'claude-4.6-sonnet-medium',
+  'gemini-4-neon-low',
+  'gemini-3-flash',
+  'gpt-5.6-terra-low',
+  'kimi-k3-low',
+]);
+// { tier: 'mid', adversarial: ['claude-sonnet-5-5-high', 'claude-4.6-sonnet-medium'] }
+
+adversarial('gpt-6.2-sol-high', [
+  'claude-sonnet-5-5-high',
+  'claude-4.6-sonnet-medium',
+  'gemini-4-neon-low',
+  'gemini-3-flash',
+  'gpt-5.6-terra-low',
+  'kimi-k3-low',
+], { judge: true });
+// {
+//   tier: 'mid',
+//   adversarial: ['claude-sonnet-5-5-high', 'claude-4.6-sonnet-medium'],
+//   judge: ['gemini-4-neon-low'],
+// }
+
+adversarial('haiku 5.5', ['gpt-6-luna-high', 'gemini-4-neon-low', 'gemini-3-flash'], { judge: true });
+// { tier: 'default', adversarial: ['gpt-6-luna-high'], judge: ['gemini-4-neon-low', 'gemini-3-flash'] }
 ```
 
 ## Look up rates and estimate cost
