@@ -1,8 +1,8 @@
 # agent-models
 
-Parse an AI model id into its name, version, effort, provider, and known weight data. Format parsed results with a template.
+Parse an AI model id into its name, version, effort, provider, and known weight data. Format parsed results with a template. Find other models in the same cost band.
 
-This package is ESM. It exports `agent-models/parse` and `agent-models/format`.
+This package is ESM. It exports `agent-models/parse`, `agent-models/format`, and `agent-models/tier`.
 
 ## Install
 
@@ -116,6 +116,43 @@ const model = parse('ergo-1.0');
 model.weights;
 // { access: 'open-weight', license: 'Amazon Ergo Open-Weights License', source: 'https://www.aboutamazon.com/amazon-ergo' }
 ```
+
+## Find models in the same cost band
+
+Import `tier` from `agent-models/tier`. `tier(model, list)` reads `model` as an id or a loose name such as `haiku 5.5`. It returns the cost band and every entry of `list` in that band.
+
+The band is the standard output price per 1M tokens.
+
+| Band | Output price | Examples |
+| --- | --- | --- |
+| `default` | under $2 | Luna, Haiku 5.5, Nano, DeepSeek V4.1 Flash |
+| `low` | $2 up to $8 | Terra 6.1, Haiku 4.5, Mini, Gemini 3 and 3.8 Flash, Hydrogen, Grok 4.7, GLM 5.2 |
+| `mid` | $8 up to $16 | Sol 6.x, Sonnet, Neon, Gemini 3.1 Pro, Terra 5.6, GPT-5.1 through 5.4, Gemini 3.5 Flash, Kimi K3 |
+| `high` | $16 up to $32 | Opus 4.5 through 5.5, Carbon, Argon, Sol 5.6, GPT-5.5 |
+| `expensive` | $32 and above | Astra, Fable, Opus 4 and 4.1 |
+
+A version stays on the row that matches its price. Haiku 5.5 is `default` and Haiku 4.5 is `low`. Sol 6.2 is `mid` and Sol 5.6 is `high`. No current Gemini model is priced with Luna. Gemini 3 Flash, Gemini 3.8 Flash, and Hydrogen are `low`.
+
+`models` keeps the list order. The queried family is left out, including its other versions. Another family from the same provider stays. An entry that does not parse, or that has no price, is skipped. Effort is ignored, as it is in `parse`.
+
+A name that spans bands needs a version. `sol` and `haiku` return `undefined`. `luna` returns `default`, because both Luna prices are in that band. Composer, Auto, Codex, Grok 4.5 and 4.6, Muse, and Kimi K2.7 Code have no row, so they return `undefined`.
+
+```js
+import { tier } from 'agent-models/tier';
+
+tier('haiku 5.5', [
+  'gpt-6-luna-high',
+  'gpt-6-luna-low-fast',
+  'claude-haiku-5-5-max',
+  'gemini-3-flash',
+  'claude-fable-5-2-max',
+]);
+// { tier: 'default', models: ['gpt-6-luna-high', 'gpt-6-luna-low-fast'] }
+
+tier('claude-fable-5-2-max', []);
+// { tier: 'expensive', models: [] }
+```
+
 ## Known providers
 
 An id resolves when one of these prefixes matches the owner or the model family.
