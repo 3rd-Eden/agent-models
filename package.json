@@ -24,7 +24,8 @@
   "exports": {
     "./parse": "./src/parse/index.js",
     "./format": "./src/format/index.js",
-    "./tier": "./src/tier/index.js"
+    "./tier": "./src/tier/index.js",
+    "./rates": "./src/rates/index.js"
   },
   "files": [
     "src"

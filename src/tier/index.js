@@ -1,60 +1,11 @@
 import { PROVIDERS } from '../constants.js';
 import { parse } from '../parse/index.js';
-
-/**
- * Standard output price per 1M tokens, short context.
- * `default` is under $2, `low` is $2 up to $8, `mid` is $8 up to $16,
- * `high` is $16 up to $32, and `expensive` is $32 and above.
- * A comment is the output price for that row.
- */
-const PRICES = Object.freeze([
-  row('OpenAI', 'Luna', ['6'], 'default'), // $0.50
-  row('OpenAI', 'Luna', ['5.6'], 'default'), // $1.20
-  row('Anthropic', 'Haiku', ['5.5'], 'default'), // $0.50
-  row('OpenAI', 'Nano', ['5'], 'default'), // $0.40
-  row('OpenAI', 'Nano', ['5.4'], 'default'), // $1.25
-  row('DeepSeek', 'Flash 1017', ['4.1'], 'default'), // $1.20
-
-  row('OpenAI', 'Terra', ['6.1'], 'low'), // $5
-  row('Anthropic', 'Haiku', ['4.5'], 'low'), // $5
-  row('OpenAI', 'Mini', ['5'], 'low'), // $2
-  row('OpenAI', 'Mini', ['5.4'], 'low'), // $4.50
-  row('Google', 'Flash', ['3'], 'low'), // $3
-  row('Google', 'Flash', ['3.8'], 'low'), // $3.75
-  row('Google', 'Hydrogen', ['4'], 'low'), // $7.50
-  row('Cursor', 'Grok', ['4.7'], 'low'), // $6
-  row('SpaceXAI', 'Grok', ['4.7'], 'low'), // $6
-  row('Z.ai', 'GLM', ['5.2'], 'low'), // $4.40
-
-  row('OpenAI', 'Sol', ['6', '6.1', '6.2'], 'mid'), // $10
-  row('Anthropic', 'Sonnet', ['5', '5.5'], 'mid'), // $10
-  row('Anthropic', 'Sonnet', ['4', '4.5', '4.6'], 'mid'), // $15
-  row('Google', 'Neon', ['4'], 'mid'), // $15
-  row('Google', 'Pro', ['3.1'], 'mid'), // $12
-  row('OpenAI', 'Terra', ['5.6'], 'mid'), // $12
-  row('OpenAI', 'GPT', ['5.1'], 'mid'), // $10
-  row('OpenAI', 'GPT', ['5.2'], 'mid'), // $14
-  row('OpenAI', 'GPT', ['5.4'], 'mid'), // $15
-  row('Google', 'Flash', ['3.5'], 'mid'), // $9
-  row('Moonshot', 'K3', [null], 'mid'), // $15
-
-  row('Anthropic', 'Opus', ['5.5'], 'high'), // $20
-  row('Anthropic', 'Opus', ['5', '4.8', '4.7', '4.6', '4.5'], 'high'), // $25
-  row('Google', 'Carbon', ['4'], 'high'), // $20
-  row('Google', 'Argon', ['4'], 'high'), // $20
-  row('OpenAI', 'Sol', ['5.6'], 'high'), // $30
-  row('OpenAI', 'GPT', ['5.5'], 'high'), // $30
-
-  row('OpenAI', 'Astra', ['6.2'], 'expensive'), // $40
-  row('OpenAI', 'Astra', ['6'], 'expensive'), // $50
-  row('Anthropic', 'Fable', ['5.2'], 'expensive'), // $40
-  row('Anthropic', 'Fable', ['5.1', '5'], 'expensive'), // $50
-  row('Anthropic', 'Opus', ['4', '4.1'], 'expensive'), // $75
-]);
+import { rateCard } from '../rates/card.js';
 
 const families = new Map();
 
-for (const price of PRICES) {
+for (const price of rateCard.rows) {
+  const band = bandForOutput(price.output);
   const key = familyKey(price.provider, price.name);
   let family = families.get(key);
   if (!family) {
@@ -62,8 +13,8 @@ for (const price of PRICES) {
     families.set(key, family);
   }
   for (const version of price.versions) {
-    family.versions.set(version, price.tier);
-    family.tiers.add(price.tier);
+    family.versions.set(version, band);
+    family.tiers.add(band);
   }
 }
 
@@ -104,14 +55,12 @@ export function tier(model, list) {
   return { tier: query.tier, models };
 }
 
-/**
- * @param {string} provider
- * @param {string} name
- * @param {Array<string | null>} versions
- * @param {'default' | 'low' | 'mid' | 'high' | 'expensive'} tierName
- */
-function row(provider, name, versions, tierName) {
-  return Object.freeze({ provider, name, versions: Object.freeze(versions), tier: tierName });
+function bandForOutput(output) {
+  if (output < 2) return 'default';
+  if (output < 8) return 'low';
+  if (output < 16) return 'mid';
+  if (output < 32) return 'high';
+  return 'expensive';
 }
 
 /**
