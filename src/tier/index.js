@@ -26,6 +26,7 @@ for (const entry of PROVIDERS) {
   addAlias(entry.provider, entry.provider);
   for (const prefix of entry.prefixes) addAlias(prefix, entry.provider);
 }
+const aliasNames = [...aliases.keys()].sort((left, right) => right.length - left.length);
 
 /**
  * Place `model` in a cost band and return the other families from `list` in that band.
@@ -91,6 +92,8 @@ function bandFor(provider, name, version) {
 
 /**
  * A loose name such as `haiku 5.5` or `Haiku`. The longest model name that lands on one band wins.
+ * A `v` prefix stays with its version, so `v5.6` is `5.6`. Words left over after the name,
+ * version, and provider must be empty, so an unmapped family cannot inherit another price.
  * @param {string} model
  * @returns {{ tier: string, families: Array<{ provider: string, name: string }> } | undefined}
  */
@@ -102,10 +105,16 @@ function loose(model) {
   for (const name of names) {
     if (!hasPhrase(text, name)) continue;
     const rest = cutPhrase(text, name);
-    const versions = rest.match(/\b\d+(?:\.\d+)?\b/g) ?? [];
-    if (versions.length > 1) continue;
+    const versions = [];
+    const words = [];
+    for (const token of rest ? rest.split(' ') : []) {
+      const version = readVersion(token);
+      if (version) versions.push(version);
+      else words.push(token);
+    }
+    if (versions.length > 1 || !explained(words.join(' '), name)) continue;
     const version = versions.length === 1 ? versions[0] : null;
-    const hints = hintsIn(rest, name);
+    const hints = hintsIn(words.join(' '), name);
     const match = matchName(name, version, hints);
     if (!match) continue;
     candidates.push({ length: name.length, ...match });
@@ -153,6 +162,36 @@ function matchName(name, version, hints) {
   }
   if (!matched.length || bands.size !== 1) return undefined;
   return { tier: bands.values().next().value, families: matched };
+}
+
+/**
+ * `v5.6` is version 5.6. `v41` is version 4.1, the same split `parse` uses for an id token.
+ * @param {string} token
+ * @returns {string | undefined}
+ */
+function readVersion(token) {
+  const dotted = /^v(\d+\.\d+)$/.exec(token);
+  if (dotted) return dotted[1];
+  const smashed = /^v(\d)(\d+)$/.exec(token);
+  if (smashed) return `${smashed[1]}.${smashed[2]}`;
+  if (/^\d+(?:\.\d+)?$/.test(token)) return token;
+  return undefined;
+}
+
+/**
+ * True when every remaining word is a provider alias.
+ * @param {string} text
+ * @param {string} name
+ * @returns {boolean}
+ */
+function explained(text, name) {
+  let rest = text;
+  while (rest) {
+    const alias = aliasNames.find((candidate) => candidate !== name && hasPhrase(rest, candidate));
+    if (!alias) return false;
+    rest = cutPhrase(rest, alias);
+  }
+  return true;
 }
 
 /**
