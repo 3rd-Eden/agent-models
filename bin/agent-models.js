@@ -11,14 +11,142 @@ import { cost, isCustomRateCard, lookupRate, rateCard } from '../src/rates/index
 import { tier } from '../src/tier/index.js';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+
+const recordedModel = 'grok-4.7[context=256k,reasoning_effort=high,fast=true]';
+const recordedCard = {
+  source: 'https://cursor.com/docs/models/grok-4-7',
+  date: '2026-12-07',
+  currency: 'USD',
+  models: { [recordedModel]: { input: 4, output: 12, cached: 1 } },
+};
+
+/**
+ * One object shape per export. `--json`, stdin, and flags all fill this shape.
+ * `agent-models schema` prints it, and a bad payload repeats `example`.
+ */
+const commands = [
+  {
+    name: 'parse',
+    description: 'Split a model id into name, version, effort, and provider.',
+    example: { model: 'claude-haiku-5-5-max' },
+    args: {
+      model: { type: 'string', required: true, description: 'Model id, such as claude-haiku-5-5-max.' },
+    },
+    run: ({ model }) => parse(model),
+  },
+  {
+    name: 'format',
+    description: 'Fill {model:key} placeholders. Pass template, and model or parsed.',
+    example: { template: '{model:version} {model:name} - {model:provider}', model: 'gpt-6-luna' },
+    args: {
+      template: { type: 'string', required: true, description: 'Text with {model:key} placeholders. Keys: id, name, version, effort, provider, date.' },
+      model: { type: 'string', description: 'Model id to parse, then format. Pass model or parsed.' },
+      parsed: { type: 'json', description: 'Parsed model object, the shape parse prints. Pass model or parsed.' },
+    },
+    run: ({ template, model, parsed }) => {
+      if (parsed) return format(parsed, template);
+      const value = parse(model);
+      return value ? format(value, template) : undefined;
+    },
+  },
+  {
+    name: 'tier',
+    description: 'Place a model in a cost band and return the other families from list in that band.',
+    example: { model: 'haiku 5.5', list: ['gpt-6-luna-high', 'gemini-3-flash'] },
+    args: {
+      model: { type: 'string', required: true, description: 'Model id or loose name, such as haiku 5.5.' },
+      list: { type: 'string[]', description: 'Candidate model ids. Defaults to [].' },
+    },
+    run: ({ model, list }) => tier(model, list),
+  },
+  {
+    name: 'adversarial',
+    description: 'Pick a same-band rival from another provider in list.',
+    example: { model: 'gpt-6.2-sol-high', list: ['claude-sonnet-5-5-high', 'gemini-4-neon-low'], judge: true },
+    args: {
+      model: { type: 'string', required: true, description: 'Model to review. An id or a loose name.' },
+      list: { type: 'string[]', description: 'Candidate model ids. Defaults to [].' },
+      judge: { type: 'boolean', description: 'When true, also return a third provider as judge.' },
+    },
+    run: ({ model, list, judge }) => adversarial(model, list, judge === true ? { judge: true } : undefined),
+  },
+  {
+    name: 'lookup-rate',
+    description: 'Look up rates for an exact model id.',
+    example: { model: 'xai/grok-4.7' },
+    args: {
+      model: { type: 'string', required: true, description: 'Exact model id from the card, such as xai/grok-4.7.' },
+      card: { type: 'json', description: 'Custom rate card. Omit for the bundled card. Needs source, date, currency, and models.' },
+    },
+    run: ({ model, card }) => lookupRate(model, card),
+  },
+  {
+    name: 'cost',
+    description: 'Estimate token cost. Pass a count for every bucket the card prices, using 0 when unused.',
+    example: { model: 'xai/grok-4.7', input: 100000, output: 50000, cached: 0 },
+    args: {
+      model: { type: 'string', required: true, description: 'Exact model id from the card, such as xai/grok-4.7.' },
+      input: { type: 'number', description: 'Uncached input tokens. Use 0 when that bucket had no usage.' },
+      output: { type: 'number', description: 'Generated output tokens. Use 0 when that bucket had no usage.' },
+      cached: { type: 'number', description: 'Cache-read tokens. Use 0 when that bucket had no usage.' },
+      card: { type: 'json', description: 'Custom rate card. Omit for the bundled card.' },
+    },
+    run: ({ model, input, output, cached, card }) => {
+      const tokens = {};
+      if (input !== undefined) tokens.input = input;
+      if (output !== undefined) tokens.output = output;
+      if (cached !== undefined) tokens.cached = cached;
+      return cost(tokens, card ?? rateCard, model);
+    },
+  },
+  {
+    name: 'rate-card',
+    description: 'Print the bundled standard rate card. rows[].ids are the exact ids lookup-rate and cost accept.',
+    example: {},
+    args: {},
+    run: () => rateCard,
+  },
+  {
+    name: 'is-custom-rate-card',
+    description: 'Check that card is a custom rate card.',
+    example: { card: recordedCard },
+    args: {
+      card: { type: 'json', required: true, description: 'Rate card JSON. Requires source, date, currency, and models.' },
+    },
+    run: ({ card }) => isCustomRateCard(card),
+  },
+];
+
 const program = new Command();
 
 program
   .name('agent-models')
-  .description('Parse model ids, format them, find cost-band peers, pair an adversarial reviewer, and estimate token cost.')
+  .description('Call parse, format, tier, adversarial, and rates. Run "agent-models schema" for the JSON fields and a working example of each command.')
   .version(pkg.version)
   .configureOutput({
     writeOut: (str) => process.stderr.write(str),
+  });
+
+for (const spec of commands) {
+  const command = program.command(spec.name).description(spec.description);
+  command.option('--json <object>', 'Arguments as one JSON object. Fields are listed by "agent-models schema".');
+  for (const [key, field] of Object.entries(spec.args)) {
+    if (field.type === 'boolean') command.option(`--${key}`, field.description);
+    else if (field.type === 'string[]') command.option(`--${key} <value>`, field.description, (value, previous) => previous.concat(value), []);
+    else if (field.type === 'number') command.option(`--${key} <count>`, field.description, parseCount);
+    else if (field.type === 'json') command.option(`--${key} <json>`, `${field.description} Inline JSON, or @path to a JSON file.`);
+    else command.option(`--${key} <value>`, field.description);
+  }
+  command.action(async function action(options) {
+    emit(spec.run(await resolveArgs(spec, options, this)));
+  });
+}
+
+program
+  .command('schema')
+  .description('Print the JSON fields and a working example for every command.')
+  .action(() => {
+    emit(schema());
   });
 
 /**
@@ -26,6 +154,32 @@ program
  */
 function emit(value) {
   process.stdout.write(`${value === undefined ? 'null' : JSON.stringify(value)}\n`);
+}
+
+function schema() {
+  return {
+    call: 'agent-models <command> --json <object>',
+    stdin: 'The same object, when you pass no flags.',
+    flags: 'The same fields. Repeat a string[] flag once per value. A json flag is an object or @path.',
+    stdout: 'One JSON value and a newline. undefined is null. Exit 0. A schema mismatch exits non-zero and names the field.',
+    commands: Object.fromEntries(commands.map((spec) => [spec.name, {
+      description: spec.description,
+      example: spec.example,
+      fields: Object.fromEntries(Object.entries(spec.args).map(([key, field]) => [key, {
+        type: field.type,
+        required: field.required === true,
+        description: field.description,
+      }])),
+    }])),
+  };
+}
+
+/**
+ * @param {string} value
+ */
+function parseCount(value) {
+  if (!/^(?:\d+|\d*\.\d+)$/.test(value)) throw new InvalidArgumentError('expected a nonnegative number');
+  return Number(value);
 }
 
 /**
@@ -40,6 +194,24 @@ function readJson(text, label) {
   }
 }
 
+/**
+ * Inline JSON, or @path to a JSON file.
+ * @param {string} value
+ * @param {string} label
+ */
+function readJsonValue(value, label) {
+  if (value.startsWith('@')) {
+    const path = value.slice(1);
+    try {
+      return readJson(readFileSync(path, 'utf8'), label);
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error) program.error(`error: could not read ${label}: ${path}`);
+      throw error;
+    }
+  }
+  return readJson(value, label);
+}
+
 function readStdin() {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -49,139 +221,114 @@ function readStdin() {
   });
 }
 
-/**
- * @param {string} path
- */
-function readCardFile(path) {
-  try {
-    return readFileSync(path, 'utf8');
-  } catch {
-    program.error(`error: could not read card: ${path}`);
-  }
-}
-
-async function readCard(path) {
-  if (path === '-') {
-    if (process.stdin.isTTY) program.error('error: pass a rate card on stdin');
-    const text = (await readStdin()).trim();
-    if (!text) program.error('error: pass a rate card on stdin');
-    return readJson(text, 'stdin');
-  }
-  return readJson(readCardFile(path), path);
+async function readStdinIfPiped() {
+  if (process.stdin.isTTY) return null;
+  const text = (await readStdin()).trim();
+  return text || null;
 }
 
 /**
- * @param {string} value
+ * @param {(typeof commands)[number]} spec
+ * @param {string} message
  */
-function parseCount(value) {
-  if (!/^(?:\d+|\d*\.\d+)$/.test(value)) throw new InvalidArgumentError('expected a nonnegative number');
-  return Number(value);
+function fail(spec, message) {
+  program.error(`error: ${spec.name} ${message}. Example: ${JSON.stringify(spec.example)}`);
 }
 
 /**
- * @param {{ input?: number, output?: number, cached?: number }} options
+ * @param {(typeof commands)[number]} spec
+ * @param {Record<string, unknown>} options
+ * @param {Command} command
  */
-function tokenBuckets(options) {
-  const tokens = {};
-  for (const field of ['input', 'output', 'cached']) {
-    if (options[field] !== undefined) tokens[field] = options[field];
+async function resolveArgs(spec, options, command) {
+  const explicit = Object.keys(spec.args).filter((key) => command.getOptionValueSource(key) === 'cli');
+  if (options.json !== undefined && explicit.length) fail(spec, 'takes --json or flags, not both');
+
+  /** @type {unknown} */
+  let input;
+  if (options.json !== undefined) input = readJson(options.json, '--json');
+  else if (explicit.length === 0) {
+    const piped = await readStdinIfPiped();
+    input = piped === null ? fromFlags(spec, options) : readJson(piped, 'stdin');
+  } else input = fromFlags(spec, options);
+
+  if (!input || typeof input !== 'object' || Array.isArray(input)) fail(spec, 'expects a JSON object');
+  const args = validate(spec, input);
+  if (spec.name === 'format') {
+    const hasModel = args.model !== undefined;
+    const hasParsed = args.parsed !== undefined;
+    if (hasModel && hasParsed) fail(spec, 'accepts model or parsed');
+    if (!hasModel && !hasParsed) fail(spec, 'requires model or parsed');
   }
-  return tokens;
+  return args;
 }
 
-program
-  .command('parse')
-  .description('Split a model id into name, version, effort, and provider.')
-  .argument('<modelId>', 'Model id')
-  .action((modelId) => {
-    emit(parse(modelId));
-  });
+/**
+ * @param {(typeof commands)[number]} spec
+ * @param {Record<string, unknown>} options
+ */
+function fromFlags(spec, options) {
+  /** @type {Record<string, unknown>} */
+  const input = {};
+  for (const [key, field] of Object.entries(spec.args)) {
+    const value = options[key];
+    if (value === undefined) continue;
+    if (field.type === 'string[]' && value.length === 0) continue;
+    input[key] = field.type === 'json' ? readJsonValue(value, `--${key}`) : value;
+  }
+  return input;
+}
 
-program
-  .command('format')
-  .description('Fill {model:key} placeholders from a parsed model.')
-  .argument('<template>', 'Template with {model:key} placeholders')
-  .option('--model <modelId>', 'Model id to parse, then format')
-  .option('--parsed <json>', 'Parsed model as JSON')
-  .action(async (template, options) => {
-    if (options.model && options.parsed) program.error('error: pass either --model or --parsed');
-
-    /** @type {unknown} */
-    let parsed;
-    if (options.model) {
-      parsed = parse(options.model);
-      if (!parsed) {
-        emit(undefined);
-        return;
-      }
-    } else if (options.parsed) {
-      parsed = readJson(options.parsed, '--parsed');
-    } else {
-      if (process.stdin.isTTY) program.error('error: pass --model, --parsed, or a parsed model on stdin');
-      const text = (await readStdin()).trim();
-      if (!text) program.error('error: pass --model, --parsed, or a parsed model on stdin');
-      parsed = readJson(text, 'stdin');
+/**
+ * @param {(typeof commands)[number]} spec
+ * @param {Record<string, unknown>} input
+ */
+function validate(spec, input) {
+  /** @type {Record<string, unknown>} */
+  const args = {};
+  for (const key of Object.keys(input)) {
+    if (!Object.hasOwn(spec.args, key)) {
+      const fields = Object.keys(spec.args);
+      fail(spec, `has no field "${key}". Fields: ${fields.length ? fields.join(', ') : 'none'}`);
     }
+  }
+  for (const [key, field] of Object.entries(spec.args)) {
+    if (!Object.hasOwn(input, key) || input[key] === undefined) {
+      if (field.required) fail(spec, `requires "${key}" (${field.type})`);
+      if (field.type === 'string[]') args[key] = [];
+      continue;
+    }
+    args[key] = check(spec, key, field, input[key]);
+  }
+  return args;
+}
 
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) program.error('error: parsed model must be an object');
-    emit(format(parsed, template));
-  });
-
-program
-  .command('tier')
-  .description('Place a model in a cost band and return the other families from the list in that band.')
-  .argument('<model>', 'Model id or loose name')
-  .argument('[list...]', 'Candidate model ids')
-  .action((model, list) => {
-    emit(tier(model, list));
-  });
-
-program
-  .command('adversarial')
-  .description('Pick a same-band rival from another provider.')
-  .argument('<model>', 'Model id or loose name')
-  .argument('[list...]', 'Candidate model ids')
-  .option('--judge', 'Add a third provider as a tie-breaker')
-  .action((model, list, options) => {
-    emit(options.judge ? adversarial(model, list, { judge: true }) : adversarial(model, list));
-  });
-
-program
-  .command('lookup-rate')
-  .description('Look up standard rates for an exact model id.')
-  .argument('<model>', 'Exact model id')
-  .option('--card <file>', 'Custom rate card JSON file, or - for stdin')
-  .action(async (model, options) => {
-    emit(lookupRate(model, options.card === undefined ? undefined : await readCard(options.card)));
-  });
-
-program
-  .command('cost')
-  .description('Estimate token cost from a rate card.')
-  .argument('<model>', 'Exact model id')
-  .option('--input <count>', 'Uncached input tokens', parseCount)
-  .option('--output <count>', 'Generated output tokens', parseCount)
-  .option('--cached <count>', 'Cache-read tokens', parseCount)
-  .option('--card <file>', 'Custom rate card JSON file, or - for stdin')
-  .action(async (model, options) => {
-    const prices = options.card === undefined ? rateCard : await readCard(options.card);
-    emit(cost(tokenBuckets(options), prices, model));
-  });
-
-program
-  .command('is-custom-rate-card')
-  .description('Check that a JSON value is a custom rate card.')
-  .requiredOption('--card <file>', 'Rate card JSON file, or - for stdin')
-  .action(async (options) => {
-    emit(isCustomRateCard(await readCard(options.card)));
-  });
-
-program
-  .command('rate-card')
-  .description('Print the bundled standard rate card.')
-  .action(() => {
-    emit(rateCard);
-  });
+/**
+ * @param {(typeof commands)[number]} spec
+ * @param {string} key
+ * @param {{ type: string }} field
+ * @param {unknown} value
+ */
+function check(spec, key, field, value) {
+  if (field.type === 'string') {
+    if (typeof value !== 'string') fail(spec, `field "${key}" must be a string`);
+    return value;
+  }
+  if (field.type === 'string[]') {
+    if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) fail(spec, `field "${key}" must be an array of strings`);
+    return value;
+  }
+  if (field.type === 'boolean') {
+    if (typeof value !== 'boolean') fail(spec, `field "${key}" must be a boolean`);
+    return value;
+  }
+  if (field.type === 'number') {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) fail(spec, `field "${key}" must be a nonnegative number`);
+    return value;
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) fail(spec, `field "${key}" must be a JSON object`);
+  return value;
+}
 
 try {
   await program.parseAsync(process.argv);

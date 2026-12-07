@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -13,24 +13,9 @@ import { cost, isCustomRateCard, lookupRate, rateCard } from 'agent-models/rates
 import { tier } from 'agent-models/tier';
 
 const bin = fileURLToPath(new URL('../bin/agent-models.js', import.meta.url));
+const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 
-const tierList = [
-  'gpt-6-luna-high',
-  'gpt-6-luna-low-fast',
-  'claude-haiku-5-5-max',
-  'gemini-3-flash',
-  'claude-fable-5-2-max',
-];
-
-const rivalList = [
-  'claude-sonnet-5-5-high',
-  'claude-4.6-sonnet-medium',
-  'gemini-4-neon-low',
-  'gemini-3-flash',
-  'gpt-5.6-terra-low',
-  'kimi-k3-low',
-];
-
+const rivalList = ['claude-sonnet-5-5-high', 'gemini-4-neon-low'];
 const recordedModel = 'grok-4.7[context=256k,reasoning_effort=high,fast=true]';
 const customCard = {
   source: 'https://cursor.com/docs/models/grok-4-7',
@@ -50,73 +35,78 @@ function json(args, input) {
   return JSON.parse(result.stdout);
 }
 
-test('parse prints a model and null for an unknown id', () => {
-  assert.deepEqual(json(['parse', 'claude-haiku-5-5-max']), parse('claude-haiku-5-5-max'));
-  assert.equal(json(['parse', 'not-a-model']), null);
-  assert.equal(run(['parse', 'not-a-model']).status, 0);
+test('schema prints a working example for every command', () => {
+  const contract = json(['schema']);
+  assert.equal(contract.call, 'agent-models <command> --json <object>');
+  assert.equal(readme.includes(JSON.stringify(contract.commands.adversarial.example)), true);
+  assert.equal(readme.includes(JSON.stringify(contract.commands.cost.example)), true);
+
+  for (const [name, command] of Object.entries(contract.commands)) {
+    const result = json([name, '--json', JSON.stringify(command.example)]);
+    assert.notEqual(result, undefined, name);
+  }
 });
 
-test('format fills a template from a model id, parsed json, or stdin', () => {
+test('parse, format, tier, and adversarial accept json, flags, and stdin', () => {
+  assert.deepEqual(json(['parse', '--model', 'claude-haiku-5-5-max']), parse('claude-haiku-5-5-max'));
+  assert.equal(json(['parse', '--json', '{"model":"not-a-model"}']), null);
+
   const template = '{model:version} {model:name} - {model:provider}';
   const parsed = parse('gpt-6-luna');
-  assert.equal(json(['format', template, '--model', 'gpt-6-luna']), format(parsed, template));
-  assert.equal(json(['format', template, '--parsed', JSON.stringify(parsed)]), format(parsed, template));
-  assert.equal(json(['format', template], JSON.stringify(parsed)), format(parsed, template));
-  assert.equal(json(['format', '{model:name}', '--model', 'not-a-model']), null);
-});
+  assert.equal(json(['format', '--template', template, '--model', 'gpt-6-luna']), format(parsed, template));
+  assert.equal(json(['format', '--json', JSON.stringify({ template: '{model:name}', parsed })]), 'Luna');
+  assert.equal(json(['format'], JSON.stringify({ template: '{model:name}', model: 'not-a-model' })), null);
 
-test('tier returns the cost band and the other families in it', () => {
-  assert.deepEqual(json(['tier', 'haiku 5.5', ...tierList]), tier('haiku 5.5', tierList));
-  assert.deepEqual(json(['tier', 'claude-fable-5-2-max']), tier('claude-fable-5-2-max', []));
-});
+  const tierPayload = { model: 'haiku 5.5', list: ['gpt-6-luna-high', 'gemini-3-flash'] };
+  assert.deepEqual(json(['tier', '--json', JSON.stringify(tierPayload)]), tier(tierPayload.model, tierPayload.list));
+  assert.deepEqual(json(['tier', '--model', 'claude-fable-5-2-max']), tier('claude-fable-5-2-max', []));
 
-test('adversarial pairs a rival and can add a judge', () => {
-  assert.deepEqual(json(['adversarial', 'gpt-6.2-sol-high', ...rivalList]), adversarial('gpt-6.2-sol-high', rivalList));
+  const review = { model: 'gpt-6.2-sol-high', list: rivalList, judge: true };
+  assert.deepEqual(json(['adversarial'], JSON.stringify(review)), adversarial(review.model, review.list, { judge: true }));
   assert.deepEqual(
-    json(['adversarial', 'gpt-6.2-sol-high', '--judge', ...rivalList]),
-    adversarial('gpt-6.2-sol-high', rivalList, { judge: true }),
+    json(['adversarial', '--model', review.model, '--list', rivalList[0], '--list', rivalList[1]]),
+    adversarial(review.model, rivalList),
   );
 });
 
-test('lookup-rate, cost, rate-card, and is-custom-rate-card use the bundled or custom card', () => {
-  assert.deepEqual(json(['lookup-rate', 'xai/grok-4.7']), lookupRate('xai/grok-4.7'));
+test('rates accept the bundled card, an inline card, and @file', () => {
+  assert.deepEqual(json(['lookup-rate', '--model', 'xai/grok-4.7']), lookupRate('xai/grok-4.7'));
   assert.deepEqual(
-    json(['cost', 'xai/grok-4.7', '--input', '100000', '--output', '50000', '--cached', '0']),
+    json(['cost', '--model', 'xai/grok-4.7', '--input', '100000', '--output', '50000', '--cached', '0']),
     cost({ input: 100_000, output: 50_000, cached: 0 }, rateCard, 'xai/grok-4.7'),
   );
-  assert.equal(json(['cost', 'xai/grok-4.7', '--input', '100000', '--output', '50000']), null);
+  assert.equal(json(['cost', '--json', '{"model":"xai/grok-4.7","input":100000,"output":50000}']), null);
 
   const dir = mkdtempSync(join(tmpdir(), 'agent-models-'));
   const card = join(dir, 'card.json');
   writeFileSync(card, JSON.stringify(customCard));
   const tokens = { input: 1_000_000, output: 500_000, cached: 0 };
-  assert.equal(json(['is-custom-rate-card', '--card', card]), true);
+  assert.equal(json(['is-custom-rate-card', '--card', `@${card}`]), true);
   assert.equal(isCustomRateCard(customCard), true);
   assert.deepEqual(
-    json(['cost', recordedModel, '--input', '1000000', '--output', '500000', '--cached', '0', '--card', card]),
+    json(['cost', '--model', recordedModel, '--input', '1000000', '--output', '500000', '--cached', '0', '--card', `@${card}`]),
     cost(tokens, customCard, recordedModel),
   );
-  assert.deepEqual(json(['lookup-rate', recordedModel, '--card', '-'], JSON.stringify(customCard)), lookupRate(recordedModel, customCard));
   assert.deepEqual(json(['rate-card']), JSON.parse(JSON.stringify(rateCard)));
 });
 
-test('help stays on stderr and a missing argument exits non-zero', () => {
+test('a schema mismatch names the field and a missing command exits non-zero', () => {
+  const missing = run(['adversarial', '--json', '{}']);
+  assert.notEqual(missing.status, 0);
+  assert.equal(missing.stdout, '');
+  assert.match(missing.stderr, /requires "model"/);
+  assert.match(missing.stderr, /Example:/);
+
+  const unknown = run(['adversarial', '--json', '{"model":"gpt-6.2-sol-high","models":[]}']);
+  assert.notEqual(unknown.status, 0);
+  assert.match(unknown.stderr, /has no field "models"/);
+
+  const counted = run(['cost', '--json', '{"model":"xai/grok-4.7","input":"100000","output":0,"cached":0}']);
+  assert.notEqual(counted.status, 0);
+  assert.match(counted.stderr, /"input" must be a nonnegative number/);
+
   const help = run(['--help']);
   assert.equal(help.status, 0);
   assert.equal(help.stdout, '');
-  assert.match(help.stderr, /adversarial/);
-  assert.match(help.stderr, /lookup-rate/);
-  assert.match(help.stderr, /is-custom-rate-card/);
-
-  const missing = run(['parse']);
-  assert.notEqual(missing.status, 0);
-  assert.equal(missing.stdout, '');
-
-  const badCount = run(['cost', 'xai/grok-4.7', '--input', 'no']);
-  assert.notEqual(badCount.status, 0);
-  assert.equal(badCount.stdout, '');
-
-  const missingCard = run(['is-custom-rate-card']);
-  assert.notEqual(missingCard.status, 0);
-  assert.equal(missingCard.stdout, '');
+  assert.match(help.stderr, /schema/);
 });
