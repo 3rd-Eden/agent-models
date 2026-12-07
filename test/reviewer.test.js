@@ -7,6 +7,13 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const cli = fileURLToPath(new URL('../bin/agent-models.js', import.meta.url));
+
+/**
+ * Run the CLI with empty stdin and parse its JSON output. A nonzero exit fails the test.
+ * @param {string[]} args Arguments following the CLI path.
+ * @param {NodeJS.ProcessEnv} [env=process.env] Environment for the child process, including its search path.
+ * @returns {any} JSON value printed by the requested command.
+ */
 function call(args, env = process.env) {
   const result = spawnSync(process.execPath, [cli, ...args], { env, input: '', encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
@@ -15,6 +22,13 @@ function call(args, env = process.env) {
 const astra = 'gpt-6.2-astra';
 const fable = { id: 'claude-fable-5-2', route: 'cursor', account: 'shared', access: 'listed' };
 const grok = { id: 'grok-4.7', route: 'grok-build', account: 'shared', access: 'available' };
+
+/**
+ * Run reviewer selection against the Astra source used by these fixtures.
+ * @param {object[]} candidates Raw inventory entries to pass through the CLI's validator.
+ * @param {boolean} [strict=false] Require a same-tier reviewer.
+ * @returns {import('../src/reviewer/index.js').ReviewSelection} CLI selection for this known source tier.
+ */
 function pick(candidates, strict = false) {
   return call(['reviewer', '--json', JSON.stringify({ model: astra, inventory: { candidates }, strict })]);
 }

@@ -3,7 +3,29 @@ import { accessSync, constants, statSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
-const adapters = new Map([
+/**
+ * @typedef {object} InstalledRoute
+ * @property {string} route Adapter name accepted by `discover(route)`.
+ * @property {string} command Executable found on PATH.
+ * @property {'cli' | 'session'} catalog Where to read model IDs. A session catalog requires the host's model picker.
+ */
+
+/**
+ * @typedef {object} RouteCatalog
+ * @property {string} route Adapter that supplied the catalog.
+ * @property {'cli' | 'session'} catalog Source of the model IDs.
+ * @property {{ id: string, route: string, access: 'listed' }[]} candidates Launch IDs advertised by the CLI.
+ *   A session catalog returns an empty array. Account access still needs confirmation for each listed ID.
+ */
+
+/**
+ * A CLI catalog supplies both the list command arguments and a parser for its output.
+ * A session catalog only needs the executable name.
+ * @typedef {{ command: string, args: string[], ids: (stdout: string) => string[] }
+ *   | { command: string, args?: undefined, ids?: undefined }} CatalogAdapter
+ */
+
+const adapters = new Map(/** @type {Array<[string, CatalogAdapter]>} */ ([
   ['codex', { command: 'codex', args: ['debug', 'models'], ids: text => JSON.parse(text).models.map(model => model.slug) }],
   ['claude', { command: 'claude' }],
   ['gemini', { command: 'gemini' }],
@@ -11,8 +33,13 @@ const adapters = new Map([
   ['cursor', { command: 'cursor-agent', args: ['--list-models'], ids: text => [...text.matchAll(/^(\S+) - /gm)].map(match => match[1]) }],
   ['copilot', { command: 'copilot' }],
   ['opencode', { command: 'opencode', args: ['models'], ids: text => text.split(/\r?\n/).filter(id => /^\S+\/\S+$/.test(id)) }],
-]);
+]));
 
+/**
+ * Find the first executable file with this name on PATH.
+ * @param {string} command CLI name without a directory.
+ * @returns {string | undefined} Path to the executable, or `undefined` when the search finds none.
+ */
 function executable(command) {
   const suffixes = process.platform === 'win32' ? ['.exe', '.com'] : [''];
   for (const dir of (process.env.PATH ?? '').split(delimiter).filter(Boolean)) {
@@ -28,9 +55,31 @@ function executable(command) {
   }
 }
 
-/** Find local reviewer routes, or read the catalog for one route. Neither operation starts a model turn. */
+/**
+ * List the supported reviewer CLIs installed on PATH.
+ * @overload
+ * @param {undefined} [route] Omit to list installed routes.
+ * @returns {{ routes: InstalledRoute[] }} Installed routes and their catalog sources.
+ */
+/**
+ * Read the advertised model IDs for one installed route.
+ * @overload
+ * @param {string} route Adapter name from `discover().routes`, such as `grok-build`.
+ * @returns {RouteCatalog} Listed candidates from the CLI, or an empty catalog for a session route.
+ * @throws {Error} If the route is unknown, the executable is missing, or its catalog cannot be read.
+ */
+/**
+ * @overload
+ * @param {string | undefined} route Optional route from the caller.
+ * @returns {{ routes: InstalledRoute[] } | RouteCatalog} The result has `routes` when the route is omitted.
+ */
+/**
+ * @param {string} [route] Installed adapter whose catalog to read.
+ * @returns {{ routes: InstalledRoute[] } | RouteCatalog} The route inventory or the requested catalog.
+ */
 export function discover(route) {
   if (route === undefined) {
+    /** @type {InstalledRoute[]} */
     const routes = [];
     for (const [name, { command, args }] of adapters) {
       if (executable(command)) routes.push({ route: name, command, catalog: args ? 'cli' : 'session' });
@@ -43,6 +92,7 @@ export function discover(route) {
   if (!path) throw new Error('Reviewer executable missing: ' + adapter.command);
   if (!adapter.args) return { route, catalog: 'session', candidates: [] };
 
+  /** @type {import('node:child_process').SpawnSyncReturns<string> & { error?: NodeJS.ErrnoException }} */
   const result = spawnSync(path, adapter.args, {
     encoding: 'utf8', timeout: 15_000, maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -50,6 +100,7 @@ export function discover(route) {
     throw new Error(route + ' catalog failed: ' + (result.error?.code ?? result.signal ?? 'exit ' + result.status));
   }
   const ids = adapter.ids(stripVTControlCharacters(result.stdout));
+  /** @type {RouteCatalog['candidates']} */
   const candidates = [...new Set(ids)].filter(id => typeof id === 'string' && id && !['default', 'auto'].includes(id))
     .map(id => ({ id, route, access: 'listed' }));
   return { route, catalog: 'cli', candidates };
