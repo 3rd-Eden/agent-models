@@ -1,8 +1,14 @@
+/**
+ * Region prefixes stripped from a Bedrock model id before it is parsed.
+ * @type {readonly string[]}
+ */
 export const GEOS = Object.freeze(['global', 'us-gov', 'us', 'eu', 'au', 'jp', 'apac', 'in', 'ca']);
 
 /**
  * One row per provider and brand. `prefixes` are the id segments that select it,
  * whether that segment is a gateway owner (`anthropic`) or a model family (`claude`).
+ * A longer prefix wins.
+ * @type {readonly { provider: string, brand: string, prefixes: readonly string[] }[]}
  */
 export const PROVIDERS = Object.freeze([
   Object.freeze({ provider: 'Anthropic', brand: 'Claude', prefixes: Object.freeze(['anthropic', 'claude']) }),
@@ -35,14 +41,42 @@ export const PROVIDERS = Object.freeze([
   Object.freeze({ provider: 'Writer', brand: 'Writer', prefixes: Object.freeze(['writer']) }),
 ]);
 
+/**
+ * Single-token effort values recognized at the end of a model id.
+ * `extra-high` is two tokens and is not in this list.
+ * @type {readonly string[]}
+ */
 export const EFFORTS = Object.freeze(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 
+/**
+ * Id token that is skipped. It does not change the name, version, effort, or provider.
+ * @type {string}
+ */
 export const FAST = 'fast';
+
+/**
+ * Id token that is skipped. It does not change the name, version, effort, or provider.
+ * @type {string}
+ */
 export const THINKING = 'thinking';
+
+/**
+ * First token of the two-token effort `extra-high`.
+ * @type {string}
+ */
 export const EXTRA = 'extra';
+
+/**
+ * Effort stored when an id ends in the tokens `extra` and `high`.
+ * @type {string}
+ */
 export const EXTRA_HIGH = 'extra-high';
 
-/** Verified open-weight metadata keyed by parsed provider, name, and version. */
+/**
+ * Verified weight metadata keyed by `provider/name` or `provider/name/version`.
+ * A missing key means the weights are unknown, not closed.
+ * @type {Readonly<Record<string, { access: 'open-weight' | 'closed-weight', license: string, source: string }>>}
+ */
 export const weights = Object.freeze({
   'Amazon/Ergo/1.0': Object.freeze({ access: 'open-weight', license: 'Amazon Ergo Open-Weights License', source: 'https://www.aboutamazon.com/amazon-ergo' }),
   'Amazon/Nova 2 Lite': Object.freeze({ access: 'closed-weight', license: 'Proprietary', source: 'https://docs.aws.amazon.com/ai/responsible-ai/nova-2-lite/overview.html' }),

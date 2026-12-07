@@ -114,6 +114,12 @@ export function cost(tokens, prices, model) {
   };
 }
 
+/**
+ * Whether `prices` has the metadata and `models` object a custom card requires.
+ * Row contents are checked separately.
+ * @param {unknown} prices Value checked as a custom rate card.
+ * @returns {boolean} True when source, date, currency, per, and models have the required shape.
+ */
 function hasMetadata(prices) {
   return isRecord(prices)
     && typeof prices.source === 'string'
@@ -123,6 +129,11 @@ function hasMetadata(prices) {
     && isRecord(prices.models);
 }
 
+/**
+ * Whether one card row prices a non-empty subset of input, output, and cached.
+ * @param {unknown} rate Row stored under a model id.
+ * @returns {boolean} True when every key is a nonnegative finite bucket rate.
+ */
 function isModelRate(rate) {
   if (!isRecord(rate)) return false;
   const keys = Object.keys(rate);
@@ -130,6 +141,11 @@ function isModelRate(rate) {
     fields.includes(field) && Number.isFinite(rate[field]) && rate[field] >= 0);
 }
 
+/**
+ * Whether `value` is a plain object.
+ * @param {unknown} value Value to test.
+ * @returns {boolean} True for `{}` and `Object.create(null)`. Arrays and class instances are false.
+ */
 function isRecord(value) {
   if (value === null || typeof value !== 'object') return false;
   const prototype = Object.getPrototypeOf(value);

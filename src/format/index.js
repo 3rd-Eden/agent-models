@@ -3,10 +3,17 @@ import replaces from 'replaces';
 const fields = /\{model(\W+)([^}]+?)\}/g;
 
 /**
+ * A parsed model. Fields match `parse` in `agent-models/parse`.
+ * @typedef {import('../parse/index.js').ParsedModel} ParsedModel
+ */
+
+/**
  * Format parsed model fields with `{model:key}` placeholders.
- * @param {{ id: string, name: string, version: string | null, effort: string | null, provider: string, date?: string, weights?: { access: 'open-weight' | 'closed-weight', license: string, source: string } }} parsed
- * @param {string} template
- * @returns {string}
+ * A null field or a missing date becomes an empty string.
+ *
+ * @param {ParsedModel} parsed Result of `parse`.
+ * @param {string} template Text with `{model:key}` placeholders.
+ * @returns {string} The template with each placeholder replaced.
  */
 export function format(parsed, template) {
   const values = { date: '', ...Object.fromEntries(Object.entries(parsed).map(([key, value]) => [key, value ?? ''])) };

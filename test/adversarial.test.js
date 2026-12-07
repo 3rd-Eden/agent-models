@@ -54,6 +54,14 @@ describe('adversarial', { concurrency: true }, () => {
     });
   });
 
+  it('leaves the judge empty when no same-band rival exists', () => {
+    assert.deepEqual(adversarial('gpt-6.2-sol-high', ['gemini-3-flash'], { judge: true }), {
+      tier: 'mid',
+      adversarial: [],
+      judge: [],
+    });
+  });
+
   it('returns an empty judge when no third provider is in the list', () => {
     assert.deepEqual(adversarial('gpt-6.2-sol-high', ['claude-sonnet-5-high'], { judge: true }), {
       tier: 'mid',

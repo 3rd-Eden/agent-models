@@ -13,12 +13,13 @@ const DEFAULT_ORDER = ['Anthropic', 'OpenAI', 'Google'];
  * Pick a same-band rival from another provider, and optionally a third provider as judge.
  * `model` is an id or a loose name such as `haiku 5.5`. Effort is ignored.
  * The queried provider and family name are omitted. A model with no price, or a name
- * that spans bands and has no version, returns `undefined`.
+ * that spans bands and has no version, returns `undefined`. A judge is chosen only
+ * after a rival is selected. With no rival, `judge` is an empty list.
  *
- * @param {string} model
- * @param {string[]} list
- * @param {{ judge?: boolean }} [options]
- * @returns {{ tier: 'default' | 'low' | 'mid' | 'high' | 'expensive', adversarial: string[], judge?: string[] } | undefined}
+ * @param {string} model Model id, or a loose name such as `haiku 5.5`.
+ * @param {string[]} list Candidate model ids. The queried provider and family name are left out.
+ * @param {{ judge?: boolean }} [options] Pass `{ judge: true }` to add a third provider. Other values omit `judge`.
+ * @returns {{ tier: 'default' | 'low' | 'mid' | 'high' | 'expensive', adversarial: string[], judge?: string[] } | undefined} The band, the rival ids, and judge ids when requested. Undefined when the model has no single price.
  */
 export function adversarial(model, list, options) {
   if (typeof model !== 'string' || !Array.isArray(list)) return undefined;
@@ -50,17 +51,22 @@ export function adversarial(model, list, options) {
   const rival = firstProvider(preferred, grouped, selfProviders, (group) => group.same.length);
   const result = { tier: query.tier, adversarial: grouped.get(rival)?.same ?? [] };
   if (options?.judge === true) {
-    const lead = selfProviders.has('Google') ? preferred : ['Google', ...preferred];
-    const judge = firstProvider(lead, grouped, selfProviders, (group) => group.same.length || group.other.length, rival);
-    const group = judge ? grouped.get(judge) : undefined;
-    result.judge = group ? (group.same.length ? group.same : group.other) : [];
+    result.judge = [];
+    if (rival) {
+      const lead = selfProviders.has('Google') ? preferred : ['Google', ...preferred];
+      const judge = firstProvider(lead, grouped, selfProviders, (group) => group.same.length || group.other.length, rival);
+      const group = judge ? grouped.get(judge) : undefined;
+      result.judge = group ? (group.same.length ? group.same : group.other) : [];
+    }
   }
   return result;
 }
 
 /**
- * @param {Set<string>} selfProviders
- * @returns {string[]}
+ * Rival providers to try first for the queried provider.
+ * A provider outside OpenAI, Anthropic, and Google starts at Anthropic.
+ * @param {Set<string>} selfProviders Providers named by the queried model.
+ * @returns {string[]} Provider names in the order a rival should be chosen, excluding the queried provider.
  */
 function preference(selfProviders) {
   const majors = ['OpenAI', 'Anthropic', 'Google'].filter((provider) => selfProviders.has(provider));
@@ -72,15 +78,19 @@ function preference(selfProviders) {
  * First provider in preference order, then list order, that `ready` accepts.
  * `skip` is the rival already chosen for the other role.
  *
- * @param {readonly string[]} preferred
- * @param {Map<string, { same: string[], other: string[] }>} grouped
- * @param {Set<string>} selfProviders
- * @param {(group: { same: string[], other: string[] }) => number | boolean} ready
- * @param {string} [skip]
- * @returns {string | undefined}
+ * @param {readonly string[]} preferred Providers to try before the rest of the list.
+ * @param {Map<string, { same: string[], other: string[] }>} grouped Candidate ids grouped by provider. `same` shares the queried band.
+ * @param {Set<string>} selfProviders Providers that cannot be chosen.
+ * @param {(group: { same: string[], other: string[] }) => number | boolean} ready Whether a provider's group can fill this role.
+ * @param {string} [skip] Provider already chosen for the other role.
+ * @returns {string | undefined} The chosen provider, or undefined when no group is ready.
  */
 function firstProvider(preferred, grouped, selfProviders, ready, skip) {
   const seen = new Set();
+  /**
+   * @param {string | undefined} provider Provider to consider.
+   * @returns {string | undefined} `provider` when its group is ready and still available.
+   */
   const visit = (provider) => {
     if (!provider || provider === skip || selfProviders.has(provider) || seen.has(provider)) return undefined;
     seen.add(provider);

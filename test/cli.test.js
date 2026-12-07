@@ -24,10 +24,22 @@ const customCard = {
   models: { [recordedModel]: { input: 4, output: 12, cached: 1 } },
 };
 
+/**
+ * Run the CLI and capture its output.
+ * @param {string[]} args Arguments after the bin path.
+ * @param {string} [input] Text written to stdin.
+ * @returns {import('node:child_process').SpawnSyncReturns<string>} Status, stdout, and stderr.
+ */
 function run(args, input) {
   return spawnSync(process.execPath, [bin, ...args], { encoding: 'utf8', input });
 }
 
+/**
+ * Run the CLI and parse stdout as JSON. A non-zero exit fails the test.
+ * @param {string[]} args Arguments after the bin path.
+ * @param {string} [input] Text written to stdin.
+ * @returns {unknown} The JSON value printed by the command.
+ */
 function json(args, input) {
   const result = run(args, input);
   assert.equal(result.status, 0, result.stderr);

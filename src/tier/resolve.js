@@ -28,6 +28,11 @@ for (const entry of PROVIDERS) {
 }
 const aliasNames = [...aliases.keys()].sort((left, right) => right.length - left.length);
 
+/**
+ * Map an output price per million tokens to a cost band.
+ * @param {number} output USD per million generated tokens.
+ * @returns {'default' | 'low' | 'mid' | 'high' | 'expensive'} The band that contains `output`.
+ */
 function bandForOutput(output) {
   if (output < 2) return 'default';
   if (output < 8) return 'low';
@@ -37,8 +42,9 @@ function bandForOutput(output) {
 }
 
 /**
- * @param {string} model
- * @returns {{ tier: string, families: Array<{ provider: string, name: string }> } | undefined}
+ * Resolve a model id or a loose name to one cost band and the families it names.
+ * @param {string} model Model id, or a loose name such as `haiku 5.5`.
+ * @returns {{ tier: string, families: Array<{ provider: string, name: string }> } | undefined} The band and matching families, or undefined when the name spans bands or has no price.
  */
 export function resolve(model) {
   const parsed = parse(model);
@@ -50,10 +56,12 @@ export function resolve(model) {
 }
 
 /**
- * @param {string} provider
- * @param {string} name
- * @param {string | null} version
- * @returns {string | undefined}
+ * The cost band for one provider, family, and version.
+ * An unversioned family maps only when every version of that family shares one band.
+ * @param {string} provider Provider name, such as Anthropic.
+ * @param {string} name Family name, such as Haiku.
+ * @param {string | null} version Family version, or null when the caller did not name one.
+ * @returns {string | undefined} The band, or undefined when the family is unknown or the version is required.
  */
 export function bandFor(provider, name, version) {
   const family = families.get(familyKey(provider, name));
@@ -66,8 +74,8 @@ export function bandFor(provider, name, version) {
  * A loose name such as `haiku 5.5` or `Haiku`. The longest model name that lands on one band wins.
  * A `v` prefix stays with its version, so `v5.6` is `5.6`. Words left over after the name,
  * version, and provider must be empty, so an unmapped family cannot inherit another price.
- * @param {string} model
- * @returns {{ tier: string, families: Array<{ provider: string, name: string }> } | undefined}
+ * @param {string} model Loose name, such as `haiku 5.5` or `Haiku`.
+ * @returns {{ tier: string, families: Array<{ provider: string, name: string }> } | undefined} The band and families for the longest matching name, or undefined when the name is ambiguous or unpriced.
  */
 function loose(model) {
   const text = normalize(model);
@@ -112,10 +120,11 @@ function loose(model) {
 }
 
 /**
- * @param {string} name
- * @param {string | null} version
- * @param {Set<string>} hints
- * @returns {{ tier: string, families: Array<{ provider: string, name: string }> } | undefined}
+ * Families whose display name is `name` and that land on one band.
+ * @param {string} name Lowercased family name.
+ * @param {string | null} version Version to require, or null to accept a family whose versions share one band.
+ * @param {Set<string>} hints Provider names that must own the family. Empty means any provider.
+ * @returns {{ tier: string, families: Array<{ provider: string, name: string }> } | undefined} The shared band and families, or undefined when none match or the bands disagree.
  */
 function matchName(name, version, hints) {
   const matched = [];
@@ -138,8 +147,8 @@ function matchName(name, version, hints) {
 
 /**
  * `v5.6` is version 5.6. `v41` is version 4.1, the same split `parse` uses for an id token.
- * @param {string} token
- * @returns {string | undefined}
+ * @param {string} token One word from a loose name.
+ * @returns {string | undefined} The version, or undefined when the word is not a version.
  */
 function readVersion(token) {
   const dotted = /^v(\d+\.\d+)$/.exec(token);
@@ -152,9 +161,9 @@ function readVersion(token) {
 
 /**
  * True when every remaining word is a provider alias.
- * @param {string} text
- * @param {string} name
- * @returns {boolean}
+ * @param {string} text Words left after the family name and version were removed.
+ * @param {string} name Lowercased family name. It is not treated as its own alias.
+ * @returns {boolean} Whether every remaining word names a provider.
  */
 function explained(text, name) {
   let rest = text;
@@ -167,9 +176,10 @@ function explained(text, name) {
 }
 
 /**
- * @param {string} text
- * @param {string} name
- * @returns {Set<string>}
+ * Provider names mentioned beside the family name.
+ * @param {string} text Words left after the family name was removed.
+ * @param {string} name Lowercased family name. It is not treated as a provider hint.
+ * @returns {Set<string>} Providers named by the remaining aliases.
  */
 function hintsIn(text, name) {
   const found = new Set();
@@ -183,8 +193,10 @@ function hintsIn(text, name) {
 }
 
 /**
- * @param {string} alias
- * @param {string} provider
+ * Record `alias` as a loose-name word for `provider`. Aliases shorter than two characters are ignored.
+ * @param {string} alias Provider name or id prefix.
+ * @param {string} provider Provider stored on a parsed model.
+ * @returns {void}
  */
 function addAlias(alias, provider) {
   const key = normalize(alias);
@@ -195,26 +207,29 @@ function addAlias(alias, provider) {
 }
 
 /**
- * @param {string} text
- * @param {string} name
- * @returns {boolean}
+ * Whether `name` appears as a whole phrase in `text`.
+ * @param {string} text Normalized loose name.
+ * @param {string} name Lowercased family name or alias.
+ * @returns {boolean} True when `name` is bounded by spaces or the ends of `text`.
  */
 function hasPhrase(text, name) {
   return phrasePattern(name).test(` ${text} `);
 }
 
 /**
- * @param {string} text
- * @param {string} name
- * @returns {string}
+ * Remove the first whole-phrase occurrence of `name` from `text`.
+ * @param {string} text Normalized loose name.
+ * @param {string} name Lowercased family name or alias.
+ * @returns {string} `text` with that phrase removed and the spaces collapsed.
  */
 function cutPhrase(text, name) {
   return ` ${text} `.replace(phrasePattern(name), ' ').replace(/\s+/g, ' ').trim();
 }
 
 /**
- * @param {string} name
- * @returns {RegExp}
+ * A pattern that matches `name` as a whole phrase.
+ * @param {string} name Lowercased family name or alias. Spaces match any whitespace.
+ * @returns {RegExp} Pattern with boundaries at the start, the end, or a space.
  */
 function phrasePattern(name) {
   const body = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
@@ -222,17 +237,19 @@ function phrasePattern(name) {
 }
 
 /**
- * @param {string} value
- * @returns {string}
+ * Lowercase a loose name and turn separators into spaces.
+ * @param {string} value Raw model id or loose name.
+ * @returns {string} Words separated by single spaces.
  */
 function normalize(value) {
   return value.trim().toLowerCase().replace(/[-_/]+/g, ' ').replace(/[^a-z0-9.\s]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 /**
- * @param {string} provider
- * @param {string} name
- * @returns {string}
+ * Map key for one provider and family name.
+ * @param {string} provider Provider name.
+ * @param {string} name Family name, in its display case.
+ * @returns {string} A key that cannot collide when a name contains the provider text.
  */
 function familyKey(provider, name) {
   return `${provider}\0${name}`;

@@ -188,7 +188,7 @@ The queried provider is left out, so Sol stays apart from Terra. A shared family
 
 Pass `{ judge: true }` to add a third provider as a tie-breaker. The judge is a provider other than the named model and other than the rival. Google is preferred. The judge uses its same-band ids when it has any. Otherwise every priced id from that provider in the list is returned, in list order, so Neon can judge Luna and Haiku.
 
-A name that spans bands, or a model with no price, returns `undefined`. A known model with no rival returns an empty `adversarial` list. With judge mode on and no third provider, `judge` is an empty list.
+A name that spans bands, or a model with no price, returns `undefined`. A known model with no rival returns an empty `adversarial` list. A judge is a third provider, so judge mode with no rival also returns an empty `judge` list. With a rival and no third provider, `judge` is an empty list.
 
 ```js
 import { adversarial } from 'agent-models/adversarial';

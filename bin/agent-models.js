@@ -21,9 +21,34 @@ const recordedCard = {
 };
 
 /**
- * One object shape per export. `--json`, stdin, and flags all fill this shape.
- * `agent-models schema` prints it, and a bad payload repeats `example`.
+ * Schema for one command field.
+ * @typedef {object} ArgField
+ * @property {'string' | 'string[]' | 'boolean' | 'number' | 'json'} type Value `--json` and stdin must supply.
+ * @property {boolean} [required] When true, a missing field is a usage error.
+ * @property {string} description Text shown in `schema` and `--help`.
  */
+
+/**
+ * One CLI command bound to an export. `--json`, stdin, and flags all fill `args`.
+ * @typedef {object} CommandSpec
+ * @property {string} name Subcommand name.
+ * @property {string} description Text shown in `schema` and `--help`.
+ * @property {Record<string, unknown>} example Working `--json` payload. A usage error repeats it.
+ * @property {Record<string, ArgField>} args Fields the command accepts.
+ * @property {(args: Record<string, any>) => unknown} run Calls the export and returns its result. `undefined` is printed as `null`.
+ */
+
+/**
+ * Contract printed by `agent-models schema`.
+ * @typedef {object} CliSchema
+ * @property {string} call How to pass the argument object.
+ * @property {string} stdin When stdin is that object.
+ * @property {string} flags How the same fields are flags.
+ * @property {string} stdout What a successful command writes, and which exit code a mismatch uses.
+ * @property {Record<string, { description: string, example: Record<string, unknown>, fields: Record<string, { type: string, required: boolean, description: string }> }>} commands One entry per export.
+ */
+
+/** @type {CommandSpec[]} */
 const commands = [
   {
     name: 'parse',
@@ -137,6 +162,11 @@ for (const spec of commands) {
     else if (field.type === 'json') command.option(`--${key} <json>`, `${field.description} Inline JSON, or @path to a JSON file.`);
     else command.option(`--${key} <value>`, field.description);
   }
+  /**
+   * Run this command's export and print the result.
+   * @param {Record<string, unknown>} options Flags parsed by commander.
+   * @returns {Promise<void>}
+   */
   command.action(async function action(options) {
     emit(spec.run(await resolveArgs(spec, options, this)));
   });
@@ -150,12 +180,18 @@ program
   });
 
 /**
- * @param {unknown} value
+ * Write one JSON value and a newline to stdout. `undefined` is written as `null`.
+ * @param {unknown} value Function result.
+ * @returns {void}
  */
 function emit(value) {
   process.stdout.write(`${value === undefined ? 'null' : JSON.stringify(value)}\n`);
 }
 
+/**
+ * Build the JSON contract for every command.
+ * @returns {CliSchema} Fields, descriptions, and a working example per command.
+ */
 function schema() {
   return {
     call: 'agent-models <command> --json <object>',
@@ -175,7 +211,10 @@ function schema() {
 }
 
 /**
- * @param {string} value
+ * Parse a flag count. Underscores and commas are rejected.
+ * @param {string} value Token text from the command line.
+ * @returns {number} A nonnegative finite number.
+ * @throws {InvalidArgumentError} When the text is not a nonnegative number.
  */
 function parseCount(value) {
   if (!/^(?:\d+|\d*\.\d+)$/.test(value)) throw new InvalidArgumentError('expected a nonnegative number');
@@ -183,8 +222,10 @@ function parseCount(value) {
 }
 
 /**
- * @param {string} text
- * @param {string} label
+ * Parse a JSON string, or exit with a usage error.
+ * @param {string} text JSON text.
+ * @param {string} label Flag or stream name included in the error.
+ * @returns {unknown} The parsed value.
  */
 function readJson(text, label) {
   try {
@@ -195,9 +236,10 @@ function readJson(text, label) {
 }
 
 /**
- * Inline JSON, or @path to a JSON file.
- * @param {string} value
- * @param {string} label
+ * Parse inline JSON, or a `@path` to a JSON file.
+ * @param {string} value Inline JSON, or `@` plus a file path.
+ * @param {string} label Flag name included in the error.
+ * @returns {unknown} The parsed value.
  */
 function readJsonValue(value, label) {
   if (value.startsWith('@')) {
@@ -212,6 +254,10 @@ function readJsonValue(value, label) {
   return readJson(value, label);
 }
 
+/**
+ * Read stdin until it closes.
+ * @returns {Promise<string>} The stream decoded as UTF-8.
+ */
 function readStdin() {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -221,6 +267,10 @@ function readStdin() {
   });
 }
 
+/**
+ * Read stdin when it is a pipe. A terminal is left unread.
+ * @returns {Promise<string | null>} The trimmed text, or null when stdin is a terminal or empty.
+ */
 async function readStdinIfPiped() {
   if (process.stdin.isTTY) return null;
   const text = (await readStdin()).trim();
@@ -228,17 +278,23 @@ async function readStdinIfPiped() {
 }
 
 /**
- * @param {(typeof commands)[number]} spec
- * @param {string} message
+ * Exit with a usage error that names the command and repeats its example payload.
+ * @param {CommandSpec} spec Command that rejected the payload.
+ * @param {string} message What is wrong with the payload, without the `error:` prefix.
+ * @returns {never}
  */
 function fail(spec, message) {
   program.error(`error: ${spec.name} ${message}. Example: ${JSON.stringify(spec.example)}`);
 }
 
 /**
- * @param {(typeof commands)[number]} spec
- * @param {Record<string, unknown>} options
- * @param {Command} command
+ * Build the command's argument object from `--json`, stdin, or flags.
+ * `--json` and flags together are a usage error. Stdin is read only when no flag was set.
+ * `format` must receive `model` or `parsed`, and not both.
+ * @param {CommandSpec} spec Command being run.
+ * @param {Record<string, unknown>} options Flags parsed by commander. `json` is the `--json` string.
+ * @param {Command} command Commander command, used to tell set flags from defaults.
+ * @returns {Promise<Record<string, unknown>>} Arguments passed to `spec.run`.
  */
 async function resolveArgs(spec, options, command) {
   const explicit = Object.keys(spec.args).filter((key) => command.getOptionValueSource(key) === 'cli');
@@ -264,8 +320,10 @@ async function resolveArgs(spec, options, command) {
 }
 
 /**
- * @param {(typeof commands)[number]} spec
- * @param {Record<string, unknown>} options
+ * Copy the flags the user set into an argument object. JSON fields are parsed.
+ * @param {CommandSpec} spec Command being run.
+ * @param {Record<string, unknown>} options Flags parsed by commander.
+ * @returns {Record<string, unknown>} Set fields only. An omitted flag, or an empty repeatable flag, is absent.
  */
 function fromFlags(spec, options) {
   /** @type {Record<string, unknown>} */
@@ -280,8 +338,10 @@ function fromFlags(spec, options) {
 }
 
 /**
- * @param {(typeof commands)[number]} spec
- * @param {Record<string, unknown>} input
+ * Check that `input` has the command's fields and types.
+ * @param {CommandSpec} spec Command being run.
+ * @param {Record<string, unknown>} input Object from `--json`, stdin, or flags.
+ * @returns {Record<string, unknown>} A copy of the valid fields. A missing `string[]` becomes `[]`.
  */
 function validate(spec, input) {
   /** @type {Record<string, unknown>} */
@@ -304,10 +364,12 @@ function validate(spec, input) {
 }
 
 /**
- * @param {(typeof commands)[number]} spec
- * @param {string} key
- * @param {{ type: string }} field
- * @param {unknown} value
+ * Check one field against its schema type.
+ * @param {CommandSpec} spec Command being run. Its example is included when the check fails.
+ * @param {string} key Field name.
+ * @param {ArgField} field Schema for the field.
+ * @param {unknown} value Value supplied for the field.
+ * @returns {unknown} `value` when it matches `field.type`.
  */
 function check(spec, key, field, value) {
   if (field.type === 'string') {
