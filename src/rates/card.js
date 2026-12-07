@@ -4,8 +4,24 @@ const google = 'https://ai.google.dev/gemini-api/docs/pricing';
 const cursor = 'https://cursor.com/docs/models/grok-4-7';
 const xai = 'https://docs.grok.com/developers/models/grok-4.7';
 
-// Standard text pricing, using the short-context row where a provider sets thresholds.
-// Output-only rows retain a reference price for tier classification.
+/**
+ * @typedef {object} RateRow
+ * @property {string} provider Model provider used by tier matching.
+ * @property {string} name Model family used by tier matching.
+ * @property {readonly (string | null)[]} versions Model versions, with null for an unversioned family.
+ * @property {readonly string[]} ids Exact model IDs covered by these rates.
+ * @property {string} source Pricing source or tier reference.
+ * @property {number} output Price per million generated tokens.
+ * @property {number} [input] Price per million uncached input tokens.
+ * @property {number} [cached] Price per million cache-read tokens.
+ * @property {number} [maxInputTokens] Maximum combined uncached input and cache-read tokens at these rates.
+ */
+
+/**
+ * Dated standard text prices in USD per million tokens. Full rates use the
+ * short-context price where a provider sets thresholds. Output-only rows are
+ * reference prices for tier classification.
+ */
 export const rateCard = Object.freeze({
   date: '2026-12-07',
   currency: 'USD',
@@ -57,6 +73,20 @@ export const rateCard = Object.freeze({
   ]),
 });
 
+/**
+ * Build a frozen rate row.
+ *
+ * @param {string} provider Model provider used by tier matching.
+ * @param {string} name Model family used by tier matching.
+ * @param {(string | null)[]} versions Model versions covered by the row.
+ * @param {string[]} ids Exact IDs covered by the row.
+ * @param {number} output Price per million generated tokens.
+ * @param {string} [source='agent-models tier reference'] Pricing source or tier reference.
+ * @param {number} [input] Price per million uncached input tokens.
+ * @param {number} [cached] Price per million cache-read tokens.
+ * @param {number} [maxInputTokens] Input limit for standard pricing.
+ * @returns {Readonly<RateRow>} Frozen rates for the given models.
+ */
 function row(provider, name, versions, ids, output, source = 'agent-models tier reference', input, cached, maxInputTokens) {
   return Object.freeze({
     provider,

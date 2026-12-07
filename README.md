@@ -158,14 +158,14 @@ tier('claude-fable-5-2-max', []);
 `rateCard` contains a dated snapshot of short-context, standard text rates. Its rows list supported model IDs and the source of each rate. `lookupRate(id)` returns a row's rates, currency, token unit, denominator, source, and date. Some rows have only a reference output price for cost bands.
 
 ```js
-import { estimateCost, lookupRate, rateCard } from 'agent-models/rates';
+import { cost, lookupRate, rateCard } from 'agent-models/rates';
 
 lookupRate('xai/grok-4.7');
 // { source: 'https://docs.grok.com/developers/models/grok-4.7',
 //   date: '2026-12-07', currency: 'USD', per: 1000000, unit: 'tokens',
 //   input: 2, output: 6, cached: 0.5, maxInputTokens: 200000 }
 
-estimateCost({ input: 100_000, output: 50_000, cached: 0 }, rateCard, 'xai/grok-4.7');
+cost({ input: 100_000, output: 50_000, cached: 0 }, rateCard, 'xai/grok-4.7');
 // { value: 0.5, currency: 'USD', entries: null,
 //   provenance: { kind: 'estimate', source: 'https://docs.grok.com/developers/models/grok-4.7',
 //                 date: '2026-12-07', currency: 'USD', model: 'xai/grok-4.7' } }
@@ -179,10 +179,10 @@ Bundled lookup uses the exact listed IDs. `grok-4.7` selects standard Cursor rat
 
 ### Use historical or custom rates
 
-Supply a card to `lookupRate(id, card)` or `estimateCost(tokens, card, id)`. The card must have a source, date, currency, and a `models` object keyed by exact IDs. `per` defaults to 1,000,000 tokens. Use `isCustomRateCard(card)` to validate the shape of the complete card.
+Supply a card to `lookupRate(id, card)` or `cost(tokens, card, id)`. The card must have a source, date, currency, and a `models` object keyed by exact IDs. `per` defaults to 1,000,000 tokens. Use `isCustomRateCard(card)` to validate the shape of the complete card.
 
 ```js
-import { estimateCost } from 'agent-models/rates';
+import { cost } from 'agent-models/rates';
 
 const model = 'grok-4.7[context=256k,reasoning_effort=high,fast=true]';
 const card = {
@@ -192,7 +192,7 @@ const card = {
   models: { [model]: { input: 4, output: 12, cached: 1 } },
 };
 
-estimateCost({ input: 1_000_000, output: 500_000, cached: 0 }, card, model).value;
+cost({ input: 1_000_000, output: 500_000, cached: 0 }, card, model).value;
 // 10
 ```
 

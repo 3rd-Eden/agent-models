@@ -2,6 +2,38 @@ import { rateCard } from './card.js';
 
 export { rateCard };
 
+/**
+ * @typedef {object} TokenBuckets
+ * @property {number} [input] Uncached input.
+ * @property {number} [output] Generated output.
+ * @property {number} [cached] Input served from cache.
+ */
+
+/**
+ * @typedef {object} RateMetadata
+ * @property {string} source Pricing source or reference.
+ * @property {string} date Date of the pricing snapshot.
+ * @property {string} currency Currency used by the rates.
+ */
+
+/**
+ * @typedef {RateMetadata & { per?: number | null, models: Record<string, TokenBuckets> }} CustomRateCard
+ * Exact model IDs mapped to prices per `per` tokens. A null or omitted `per` means one million tokens.
+ */
+
+/**
+ * @typedef {RateMetadata & TokenBuckets & { per: number, unit: 'tokens', maxInputTokens?: number }} ModelRate
+ * Rates for a single model. The context limit, when present, counts uncached input and cache reads together.
+ */
+
+/**
+ * @typedef {object} CostEstimate
+ * @property {number} value Estimated total in the given currency.
+ * @property {string} currency Currency used by the estimate.
+ * @property {null} entries The estimate contains no provider-reported line items.
+ * @property {RateMetadata & { kind: 'estimate', model: string }} provenance Pricing metadata and exact model ID.
+ */
+
 const fields = ['input', 'output', 'cached'];
 const bundledRates = new Map(
   rateCard.rows.flatMap(row => row.ids.map(id => [id, row])),
@@ -10,6 +42,9 @@ const bundledRates = new Map(
 /**
  * Validate a caller-supplied rate table. Model IDs are exact keys and each row
  * may declare any non-empty subset of input, output, and cached rates.
+ *
+ * @param {unknown} prices Value to validate as a custom rate card.
+ * @returns {boolean} Whether the metadata and every row are valid.
  */
 export function isCustomRateCard(prices) {
   return hasMetadata(prices) && Object.values(prices.models).every(isModelRate);
@@ -17,7 +52,11 @@ export function isCustomRateCard(prices) {
 
 /**
  * Find the bundled standard rates for an exact ID, or use an exact entry from
- * a caller's rate table. Return undefined when the lookup is unavailable.
+ * a caller's rate table.
+ *
+ * @param {string} model Exact model ID.
+ * @param {CustomRateCard | typeof rateCard} [prices=rateCard] Card to search.
+ * @returns {ModelRate | undefined} The matching rates and their metadata, or undefined if unavailable.
  */
 export function lookupRate(model, prices) {
   if (typeof model !== 'string' || model.length === 0) return undefined;
@@ -41,9 +80,16 @@ export function lookupRate(model, prices) {
 
 /**
  * Estimate a cost from separately counted uncached input, output, and cache
- * reads. Every priced field requires a count, including zero-rated fields.
+ * reads. Each priced bucket requires a finite, nonnegative count, including zero
+ * for known unused buckets. Bundled rates require all three buckets and usage
+ * within the model's standard pricing context limit.
+ *
+ * @param {TokenBuckets} tokens Counts for uncached input, generated output, and cache reads.
+ * @param {CustomRateCard | typeof rateCard | undefined} prices Pricing snapshot, supplied explicitly.
+ * @param {string} model Exact model ID.
+ * @returns {CostEstimate | null} The estimate with pricing provenance, or null when it cannot be calculated.
  */
-export function estimateCost(tokens, prices, model) {
+export function cost(tokens, prices, model) {
   if (prices === undefined || !tokens) return null;
   const rate = lookupRate(model, prices);
   if (!rate) return null;
