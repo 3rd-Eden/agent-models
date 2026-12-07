@@ -1,14 +1,14 @@
 # agent-models
 
-Parse an AI model id into its name, version, effort, provider, and known weight data. Format parsed results with a template. Find peers in the same cost band, pair an adversarial reviewer, and estimate token costs.
+`agent-models` turns an ID like `claude-haiku-5-5-max` into a name you can display or log. Given a list of available models, it can find alternatives in the same price range or pick a reviewer from another provider. It also estimates the token cost of a request using a bundled or custom rate card.
 
-This package is ESM. It exports `agent-models/parse`, `agent-models/format`, `agent-models/tier`, `agent-models/adversarial`, and `agent-models/rates`. The `agent-models` command exposes the same functions.
-
-## Install
+## Quick start
 
 ```bash
 npm install agent-models
 ```
+
+Import the function you need from its ES module, or use the [command line](#command-line).
 
 ```js
 import { parse } from 'agent-models/parse';
@@ -23,96 +23,11 @@ parse('claude-haiku-5-5-max');
 // }
 ```
 
-## CLI
+`parse` keeps the original ID, trims surrounding whitespace, and ignores case when matching. It returns `undefined` for an empty string, an unreadable ID, or an unknown provider. If the ID omits the version or effort, that field is `null`.
 
-`agent-models <command> --json '<object>'` calls that export. `agent-models schema` prints every command's fields and a working example. Pass that example to `--json`.
+### Make a display label
 
-Stdout is one JSON value and a newline. Read it with `JSON.parse`. When the function returns `undefined`, stdout is `null` and the exit code is 0. A payload that does not match the schema exits non-zero. The error names the field and repeats the example object.
-
-Pipe the same object on stdin when you pass no flags. In `--json` and on stdin, `list` is an array of strings and counts are numbers. The same fields are flags: repeat `--list` once per id. A `json` field is inline JSON, or `@./file.json`.
-
-```bash
-npx agent-models schema
-
-npx agent-models adversarial --json '{"model":"gpt-6.2-sol-high","list":["claude-sonnet-5-5-high","gemini-4-neon-low"],"judge":true}'
-
-npx agent-models cost --json '{"model":"xai/grok-4.7","input":100000,"output":50000,"cached":0}'
-
-npx agent-models parse --model claude-haiku-5-5-max
-```
-
-`format` needs `template` and either `model` (an id to parse) or `parsed` (the object `parse` prints). `tier` and `adversarial` take the model under review in `model` and the pool in `list`. `list` defaults to `[]`. `judge` adds a third provider, and the result includes `judge` only when it is true. `lookup-rate` and `cost` use the bundled card unless `card` is set. For those two, `model` is an exact id from the card. Pass `input`, `output`, and `cached` for every bucket that card prices, using `0` when a bucket had no usage. A missing priced bucket returns `null`.
-
-## `parse(modelId)`
-
-`modelId` is a string. Matching ignores case. The returned `id` is the trimmed input.
-
-| Field | Value |
-| --- | --- |
-| `provider` | The company. Claude ids resolve to Anthropic. Ergo ids resolve to Amazon. |
-| `name` | The model name, such as `Haiku`, `Ergo`, or `Grok`. |
-| `version` | A version string such as `5.5` or `1.0`, or `null` when the id has none. |
-| `effort` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `extra-high`, `max`, or `null`. |
-| `weights` | Weight access, license, and source, when known. Missing means unknown. |
-
-An empty id, an id the parser cannot read, or an unknown provider returns `undefined`.
-
-```js
-parse('');
-parse('not-a-model');
-parse('fish-audio/s1');
-parse('auto');
-// undefined
-```
-
-`auto` is a model name when a known provider owns it:
-
-```js
-parse('openai/auto');
-// { id: 'openai/auto', name: 'Auto', version: null, effort: null, provider: 'OpenAI' }
-
-parse('anthropic/auto');
-// { id: 'anthropic/auto', name: 'Auto', version: null, effort: null, provider: 'Anthropic' }
-```
-
-## Ids
-
-The same model can show up under several id shapes. `parse` reads all of these.
-
-| Id | Name | Version | Effort | Provider |
-| --- | --- | --- | --- | --- |
-| `claude-haiku-5-5-max` | Haiku | 5.5 | max | Anthropic |
-| `claude-4.6-sonnet-medium-thinking` | Sonnet | 4.6 | medium | Anthropic |
-| `gpt-5.5-extra-high` | GPT | 5.5 | extra-high | OpenAI |
-| `grok-4.7-xhigh-fast` | Grok | 4.7 | xhigh | Cursor |
-| `composer-2.5` | Composer | 2.5 | `null` | Cursor |
-| `kimi-k2.7-code` | K2.7 Code | `null` | `null` | Moonshot |
-| `global.amazon.ergo-1.0` | Ergo | 1.0 | `null` | Amazon |
-| `us.xai.grok-4.7` | Grok | 4.7 | `null` | SpaceXAI |
-| `claude-haiku-5-5@default` | Haiku | 5.5 | `null` | Anthropic |
-| `amazon/ergo-1.0` | Ergo | 1.0 | `null` | Amazon |
-| `openai/auto` | Auto | `null` | `null` | OpenAI |
-
-A version is a token like `5`, `5.5`, or `4.6`. Two trailing integers are one version, so `5-5` is `5.5` and `4-6` is `4.6`. A leading `v` is a version too: `v3.2` is `3.2`, and `v41` is `4.1`. Digits that are part of the name stay in the name, so `kimi-k3-low` is K3 and `kimi-k2.7-code` is K2.7 Code.
-
-`thinking` and `fast` are skipped. They leave the name, version, effort, and provider unchanged.
-
-These suffixes are deployment pins, and `parse` drops them before reading the model:
-
-- a leading `~` on a gateway owner, as in `~anthropic/claude-sonnet-5`
-- `@default` and `@YYYYMMDD`
-- `:batch`, `:free`, `:tee`, and a numeric revision such as `:0`
-- `-latest`, `-v1` (except Titan model versions), `-maas`, and `-batch`
-
-An 8-digit date is returned as `date` in `YYYY-MM-DD` form. It is removed before the parser reads the model name and version.
-
-A region prefix on a Bedrock id is also dropped. The regions are `global`, `us`, `us-gov`, `eu`, `au`, `jp`, `apac`, `in`, and `ca`.
-
-When the id names an owner, that owner selects the provider. `xai/grok-4.7` and `us.xai.grok-4.7` are SpaceXAI. A bare `grok-4.7-xhigh-fast` is Cursor. The longer prefix wins, so `cursor-grok` is chosen ahead of `grok`.
-
-## Format a parsed model
-
-Import `format` from `agent-models/format`. Use `{model:key}` placeholders for fields in the parsed result. A `null` field or a missing date becomes an empty string.
+Pass the object from `parse` and a template to `format`. Use `{model:name}`, `{model:provider}`, or another field from the object. A `null` field or a missing date becomes an empty string.
 
 ```js
 import { parse } from 'agent-models/parse';
@@ -129,33 +44,11 @@ format(parse('claude-haiku-4-5-20251001'), 'Claude {model:name} {model:version} 
 // 'Claude Haiku 4.5 (2025-10-01) · Anthropic'
 ```
 
-Known weight data is included on the parsed result. It matches provider, name, and version. Missing `weights` means unknown, not closed.
+For gateway IDs, dated snapshots, and weight licenses, see the [model ID reference](#model-id-reference).
 
-```js
-const model = parse('ergo-1.0');
-model.weights;
-// { access: 'open-weight', license: 'Amazon Ergo Open-Weights License', source: 'https://www.aboutamazon.com/amazon-ergo' }
-```
+## Find models in the same price range
 
-## Find models in the same cost band
-
-Import `tier` from `agent-models/tier`. `tier(model, list)` reads `model` as an id or a loose name such as `haiku 5.5`. It returns the cost band and every entry of `list` in that band.
-
-The band uses the standard USD output price per million tokens from the bundled rate card.
-
-| Band | Output price | Examples |
-| --- | --- | --- |
-| `default` | under $2 | Luna, Haiku 5.5, Nano, DeepSeek V4.1 Flash |
-| `low` | $2 up to $8 | Terra 6.1, Haiku 4.5, Mini, Gemini 3 and 3.8 Flash, Hydrogen, Grok 4.7, GLM 5.2 |
-| `mid` | $8 up to $16 | Sol 6.x, Sonnet, Neon, Gemini 3.1 Pro, Terra 5.6, GPT-5.1 through 5.4, Gemini 3.5 Flash, Kimi K3 |
-| `high` | $16 up to $32 | Opus 4.5 through 5.5, Carbon, Argon, Sol 5.6, GPT-5.5 |
-| `expensive` | $32 and above | Astra, Fable, Opus 4 and 4.1 |
-
-A version stays on the row that matches its price. Haiku 5.5 is `default` and Haiku 4.5 is `low`. Sol 6.2 is `mid` and Sol 5.6 is `high`. No current Gemini model is priced with Luna. Gemini 3 Flash, Gemini 3.8 Flash, and Hydrogen are `low`.
-
-`models` keeps the list order. The queried family is left out, including its other versions. Another family from the same provider stays. An entry that does not parse, or that has no price, is skipped. Effort is ignored, as it is in `parse`.
-
-A name that spans bands needs a version. `sol` and `haiku` return `undefined`. `luna` returns `default`, because both Luna prices are in that band. Composer, Auto, Codex, Grok 4.5 and 4.6, Muse, and Kimi K2.7 Code have no row, so they return `undefined`.
+`tier(model, list)` returns the model's price band and the IDs of other families in that band. The band depends on the standard USD price per million **output** tokens. Pass a model ID or a name such as `haiku 5.5`, followed by your list of candidate IDs. Use an empty list to look up the band alone.
 
 ```js
 import { tier } from 'agent-models/tier';
@@ -173,22 +66,35 @@ tier('claude-fable-5-2-max', []);
 // { tier: 'expensive', models: [] }
 ```
 
-## Pair an adversarial reviewer
+Both Luna entries match Haiku 5.5 on price, even though their effort settings differ. The result keeps them in list order. It excludes the requested family at every version and skips unknown or unpriced candidates. Other families from the same provider can match.
 
-Import `adversarial` from `agent-models/adversarial`. `adversarial(model, list)` reads `model` the same way `tier` does. It returns one other provider from that cost band, the rival that reviews or builds beside the named model.
+If versions of a family fall in different bands, specify the version. For example, `haiku` returns `undefined` because Haiku 5.5 is `default` and Haiku 4.5 is `low`. An unpriced model also returns `undefined`.
 
-The queried provider is left out, so Sol stays apart from Terra. A shared family name is left out across providers, so SpaceXAI Grok stays apart from Cursor Grok. Every matching id from the chosen provider is returned, in list order. Effort is ignored.
+<details>
+<summary>Price bands and model examples</summary>
 
-| Input provider | Rival order |
-| --- | --- |
-| OpenAI | Anthropic, then Google, then the rest of the list |
-| Anthropic | OpenAI, then Google, then the rest of the list |
-| Google | Anthropic, then OpenAI, then the rest of the list |
-| Anyone else | Anthropic, then OpenAI, then Google, then the rest of the list |
+| Band | USD per million output tokens | Examples from the bundled card |
+| --- | --- | --- |
+| `default` | under $2 | Luna, Haiku 5.5, Nano, DeepSeek V4.1 Flash |
+| `low` | $2 to less than $8 | Terra 6.1, Haiku 4.5, Mini, Gemini 3 and 3.8 Flash, Hydrogen, Grok 4.7, GLM 5.2 |
+| `mid` | $8 to less than $16 | Sol 6.x, Sonnet, Neon, Gemini 3.1 Pro, Terra 5.6, GPT-5.1, GPT-5.2, GPT-5.4, Gemini 3.5 Flash, Kimi K3 |
+| `high` | $16 to less than $32 | Opus 4.5 through 5.5, Carbon, Argon, Sol 5.6, GPT-5.5 |
+| `expensive` | $32 and above | Astra, Fable, Opus 4 and 4.1 |
 
-Pass `{ judge: true }` to add a third provider as a tie-breaker. The judge is a provider other than the named model and other than the rival. Google is preferred. The judge uses its same-band ids when it has any. Otherwise every priced id from that provider in the list is returned, in list order, so Neon can judge Luna and Haiku.
+`sol` also needs a version. Sol 6.2 is `mid` and Sol 5.6 is `high`. `luna` resolves to `default` because both priced versions share that band. The card places Gemini 3 Flash, Gemini 3.8 Flash, and Hydrogen in `low`. It has no Gemini entry in `default`.
 
-A name that spans bands, or a model with no price, returns `undefined`. A known model with no rival returns an empty `adversarial` list. A judge is a third provider, so judge mode with no rival also returns an empty `judge` list. With a rival and no third provider, `judge` is an empty list.
+Composer, Auto, Codex, Grok 4.5 and 4.6, Muse, and Kimi K2.7 Code have no price in the bundled card.
+
+</details>
+
+## Choose a reviewer
+
+Use `adversarial(model, list)` to choose a model to review another model's work. It accepts the same inputs as `tier` and returns matching IDs from one other provider in the same band. It skips the original family even when another provider offers it, as with Grok.
+
+For example, if Sol 6.2 wrote the answer and your list contains Sonnet 5.5 and Neon, the function selects Sonnet for review. Pass `{ judge: true }` as the third argument to include Neon as a tie-breaker. Each array keeps your original list order.
+
+<details>
+<summary>Reviewer and judge examples in JavaScript</summary>
 
 ```js
 import { adversarial } from 'agent-models/adversarial';
@@ -221,9 +127,22 @@ adversarial('haiku 5.5', ['gpt-6-luna-high', 'gemini-4-neon-low', 'gemini-3-flas
 // { tier: 'default', adversarial: ['gpt-6-luna-high'], judge: ['gemini-4-neon-low', 'gemini-3-flash'] }
 ```
 
-## Look up rates and estimate cost
+</details>
 
-`rateCard` contains a dated snapshot of short-context, standard text rates. Its rows list supported model IDs and the source of each rate. `lookupRate(id)` returns a row's rates, currency, token unit, denominator, source, and date. Some rows have only a reference output price for cost bands.
+| Original provider | Reviewer providers to try first |
+| --- | --- |
+| OpenAI | Anthropic, then Google |
+| Anthropic | OpenAI, then Google |
+| Google | Anthropic, then OpenAI |
+| Other providers | Anthropic, then OpenAI, then Google |
+
+If none of these providers has a match, the function tries the remaining providers in list order. For the judge, it prefers Google when available. It returns same-band IDs from the chosen third provider if possible. Otherwise, it returns that provider's eligible priced IDs across bands.
+
+If the original model has no single price band, the function returns `undefined`. If it has a band but no reviewer qualifies, `adversarial` is an empty array. The `judge` field appears only when requested and is empty if either the reviewer or the third provider is missing.
+
+## Estimate the cost of a request
+
+Use `lookupRate(id)` to see the rates for an exact model ID. Use `cost(tokens, rateCard, id)` to estimate one request at those rates. For example, the bundled card prices `xai/grok-4.7` at $2 per million uncached input tokens and $6 per million output tokens. The request below costs an estimated $0.50.
 
 ```js
 import { cost, lookupRate, rateCard } from 'agent-models/rates';
@@ -239,15 +158,26 @@ cost({ input: 100_000, output: 50_000, cached: 0 }, rateCard, 'xai/grok-4.7');
 //                 date: '2026-12-07', currency: 'USD', model: 'xai/grok-4.7' } }
 ```
 
-Pass uncached input tokens as `input`, generated tokens as `output`, and cache hits as `cached`. If your usage reports total input inclusive of cache hits, subtract those hits from input before estimating. Provide an explicit zero for each priced bucket you know had no usage. A missing count or an incomplete bundled rate returns `null`. Cache writes, storage, tools, surcharges, currency conversions, and provider rounding are outside this calculation.
+| Count | What to include |
+| --- | --- |
+| `input` | Uncached input tokens. If your provider includes cache hits in its input total, subtract the hits first. |
+| `output` | Tokens the model generated. |
+| `cached` | Input tokens read from cache. |
 
-Pass `rateCard` explicitly to estimate usage you know qualifies for standard rates. Apply the bundled card per request. The estimator returns `null` if uncached input plus cache hits exceeds the row's `maxInputTokens`. You can add the separate estimates for multiple eligible requests.
+Supply a count for each rate, including `0` for unused categories. To estimate several requests, calculate each one separately and add the estimates.
 
-Bundled lookup uses the exact listed IDs. `grok-4.7` selects standard Cursor rates, and `xai/grok-4.7` selects the SpaceXAI API rate. Use a customized card for different rates, including accelerated, long-context, or platform-specific prices.
+<details>
+<summary>Which requests can the bundled card price?</summary>
 
-### Use historical or custom rates
+The card contains a dated snapshot of standard, short-context text rates. Each row lists the exact IDs it covers. For example, `grok-4.7` selects Cursor pricing and `xai/grok-4.7` selects SpaceXAI API pricing. `lookupRate` returns `undefined` for an unknown ID.
 
-Supply a card to `lookupRate(id, card)` or `cost(tokens, card, id)`. The card must have a source, date, currency, and a `models` object keyed by exact IDs. `per` defaults to 1,000,000 tokens. Use `isCustomRateCard(card)` to validate the shape of the complete card.
+`cost` returns `null` if a rate or count is missing, or if `input + cached` exceeds the row's `maxInputTokens`. Some rows supply only an output price for assigning bands. Estimates exclude cache writes, storage, tools, surcharges, currency conversion, and provider rounding.
+
+</details>
+
+### Use historical or custom prices
+
+Pass your card to `lookupRate(id, card)` or `cost(tokens, card, id)` for historical, accelerated, long-context, or platform-specific prices. Give the card a `source`, `date`, `currency`, and a `models` object keyed by exact IDs. `per` sets the number of tokens each rate covers and defaults to 1,000,000.
 
 ```js
 import { cost } from 'agent-models/rates';
@@ -264,15 +194,106 @@ cost({ input: 1_000_000, output: 500_000, cached: 0 }, card, model).value;
 // 10
 ```
 
-A custom card is used on its own. An exact model ID absent from the card returns `null` for estimation. A row may list only the buckets that its source prices. The estimator sums those buckets and requires a count for each listed rate, including zero rates.
+`isCustomRateCard(card)` checks the whole card. `cost` uses only the supplied card and returns `null` if the ID is absent. A row can price any subset of `input`, `output`, and `cached`. Supply a count for each category the row prices, even when its rate is zero.
 
-## Known providers
+## Command line
 
-An id resolves when one of these prefixes matches the owner or the model family.
+Use Node.js 22.12 or later for the CLI. Run `npx agent-models schema` for the fields and a working example for every command. You can pass individual flags, supply a JSON object with `--json`, or pipe the same object to standard input when you pass no flags.
+
+```bash
+npx agent-models schema
+
+npx agent-models adversarial --json '{"model":"gpt-6.2-sol-high","list":["claude-sonnet-5-5-high","gemini-4-neon-low"],"judge":true}'
+
+npx agent-models cost --json '{"model":"xai/grok-4.7","input":100000,"output":50000,"cached":0}'
+
+npx agent-models parse --model claude-haiku-5-5-max
+```
+
+| Command | Arguments |
+| --- | --- |
+| `parse` | `model` is the ID to parse. |
+| `format` | Pass `template` and exactly one of `model` or `parsed`. `parsed` is the object that `parse` prints. |
+| `tier`, `adversarial` | `model` is the starting model. `list` holds the candidate IDs and defaults to `[]`. For `adversarial`, `judge` requests a third provider. |
+| `lookup-rate`, `cost` | `model` is an exact ID. Both commands use the bundled card unless you supply `card`. For `cost`, pass a count for each category the card prices. |
+| `rate-card` | Prints the bundled card, including the exact IDs. |
+| `is-custom-rate-card` | Pass `card` to check a custom card. |
+
+In JSON, use an array of strings for `list` and numbers for token counts. With flags, repeat `--list` once per ID. The `--parsed` and `--card` flags accept inline JSON or a file such as `@./file.json`.
+
+A successful command writes one JSON value followed by a newline. Scripts can read it with `JSON.parse`. A JavaScript result of `undefined` appears as `null` with exit code 0. Invalid fields cause a nonzero exit. The error names the field and shows an example argument object.
+
+## Model ID reference
+
+An explicit owner selects the provider. For example, `xai/grok-4.7` and `us.xai.grok-4.7` both resolve to SpaceXAI. For a bare ID, the longest matching family prefix selects the provider. Both `cursor-grok` and `grok` identify Cursor.
+
+| ID | Name | Version | Effort | Provider |
+| --- | --- | --- | --- | --- |
+| `claude-haiku-5-5-max` | Haiku | 5.5 | max | Anthropic |
+| `claude-4.6-sonnet-medium-thinking` | Sonnet | 4.6 | medium | Anthropic |
+| `gpt-5.5-extra-high` | GPT | 5.5 | extra-high | OpenAI |
+| `grok-4.7-xhigh-fast` | Grok | 4.7 | xhigh | Cursor |
+| `composer-2.5` | Composer | 2.5 | `null` | Cursor |
+| `kimi-k2.7-code` | K2.7 Code | `null` | `null` | Moonshot |
+| `global.amazon.ergo-1.0` | Ergo | 1.0 | `null` | Amazon |
+| `us.xai.grok-4.7` | Grok | 4.7 | `null` | SpaceXAI |
+| `claude-haiku-5-5@default` | Haiku | 5.5 | `null` | Anthropic |
+| `amazon/ergo-1.0` | Ergo | 1.0 | `null` | Amazon |
+| `openai/auto` | Auto | `null` | `null` | OpenAI |
+
+<details>
+<summary>Version, effort, date, and deployment markers</summary>
+
+- A version can be a single number (`5`), a dotted pair (`5.5`), or two numbers separated by a hyphen (`5-5` or `4-6`). The parser also reads `v3.2` as `3.2` and `v41` as `4.1`. Digits in names such as `K3` and `K2.7 Code` stay in the name.
+- `effort` can be `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `extra-high`, `max`, or `null`. The parser skips the trailing `thinking` and `fast` modifiers.
+- A hyphenated eight-digit snapshot date appears in `date` as `YYYY-MM-DD`. An `@YYYYMMDD` suffix or `@default` is a deployment marker that the parser drops.
+- Other deployment markers include a leading `~` on a gateway owner (as in `~anthropic/claude-sonnet-5`), `:batch`, `:free`, `:tee`, and numeric revisions such as `:0`. The parser also strips `-latest`, `-maas`, `-batch`, and trailing `-v1` revisions. Titan keeps the version number.
+- The parser recognizes the Bedrock region prefixes `global`, `us`, `us-gov`, `eu`, `au`, `jp`, `apac`, `in`, and `ca`.
+
+</details>
+
+<details>
+<summary>Unknown IDs and provider-specific aliases</summary>
+
+```js
+parse('');
+parse('not-a-model');
+parse('fish-audio/s1');
+parse('auto');
+// undefined
+```
+
+`auto` is a model name when a known provider owns it.
+
+```js
+parse('openai/auto');
+// { id: 'openai/auto', name: 'Auto', version: null, effort: null, provider: 'OpenAI' }
+
+parse('anthropic/auto');
+// { id: 'anthropic/auto', name: 'Auto', version: null, effort: null, provider: 'Anthropic' }
+```
+
+</details>
+
+<details>
+<summary>Model weights and licenses</summary>
+
+When the package has weight data for a provider, name, and version, `parse` includes the access type, license, and source in `weights`. If it omits `weights`, access is unknown.
+
+```js
+const model = parse('ergo-1.0');
+model.weights;
+// { access: 'open-weight', license: 'Amazon Ergo Open-Weights License', source: 'https://www.aboutamazon.com/amazon-ergo' }
+```
+
+</details>
+
+<details>
+<summary>Recognized provider prefixes</summary>
 
 | Provider | Prefixes |
 | --- | --- |
-| Anthropic | `anthropic`, `claude`, `cursor-sonnet` |
+| Anthropic | `anthropic`, `claude`, `claude-sonnet`, `cursor-sonnet` |
 | OpenAI | `openai`, `gpt`, `o<digit>`, `omni-moderation`, `text-embedding` |
 | Google | `google`, `gemini` |
 | Amazon | `amazon`, `ergo`, `titan` |
@@ -292,6 +313,8 @@ An id resolves when one of these prefixes matches the owner or the model family.
 | ByteDance | `bytedance`, `bytedance-seed` |
 | Writer | `writer` |
 
+</details>
+
 ## License
 
-MIT
+[MIT](LICENSE)
