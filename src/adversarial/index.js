@@ -10,16 +10,22 @@ const PREFERENCE = new Map([
 const DEFAULT_ORDER = ['Anthropic', 'OpenAI', 'Google'];
 
 /**
- * Pick a same-band rival from another provider, and optionally a third provider as judge.
- * `model` is an id or a loose name such as `haiku 5.5`. Effort is ignored.
- * The queried provider and family name are omitted. A model with no price, or a name
- * that spans bands and has no version, returns `undefined`. A judge is chosen only
- * after a rival is selected. With no rival, `judge` is an empty list.
+ * @typedef {object} AdversarialResult
+ * @property {import('../tier/resolve.js').PriceTier} tier Price tier of the source model.
+ * @property {string[]} adversarial Rival IDs from one provider, in input order. Empty when no rival qualifies.
+ * @property {string[]} [judge] IDs from a third provider. Present when requested and empty if no judge qualifies.
+ */
+
+/**
+ * Choose a rival from a different provider and model family. Prefer rivals in
+ * the source model's price tier. Effort settings do not affect the choice.
  *
- * @param {string} model Model id, or a loose name such as `haiku 5.5`.
- * @param {string[]} list Candidate model ids. The queried provider and family name are left out.
- * @param {{ judge?: boolean }} [options] Pass `{ judge: true }` to add a third provider. Other values omit `judge`.
- * @returns {{ tier: 'default' | 'low' | 'mid' | 'high' | 'expensive', adversarial: string[], judge?: string[] } | undefined} The band, the rival ids, and judge ids when requested. Undefined when the model has no single price.
+ * @param {string} model Source model ID or name, such as `haiku 5.5`.
+ * @param {string[]} list Candidate IDs. Only models with a known price tier qualify.
+ * @param {object} [options] Rules for selecting the rival and judge.
+ * @param {boolean} [options.fallback=false] Allow a rival in another tier if no same-tier rival exists.
+ * @param {boolean} [options.judge=false] After selecting a rival, look for a judge from a third provider.
+ * @returns {AdversarialResult | undefined} The selection, or `undefined` if the source has no single known tier.
  */
 export function adversarial(model, list, options) {
   if (typeof model !== 'string' || !Array.isArray(list)) return undefined;
@@ -48,8 +54,13 @@ export function adversarial(model, list, options) {
   }
 
   const preferred = preference(selfProviders);
-  const rival = firstProvider(preferred, grouped, selfProviders, (group) => group.same.length);
-  const result = { tier: query.tier, adversarial: grouped.get(rival)?.same ?? [] };
+  let band = 'same';
+  let rival = firstProvider(preferred, grouped, selfProviders, (group) => group.same.length);
+  if (!rival && options?.fallback === true) {
+    band = 'other';
+    rival = firstProvider(preferred, grouped, selfProviders, (group) => group.other.length);
+  }
+  const result = { tier: query.tier, adversarial: grouped.get(rival)?.[band] ?? [] };
   if (options?.judge === true) {
     result.judge = [];
     if (rival) {

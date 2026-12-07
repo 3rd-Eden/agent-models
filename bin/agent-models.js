@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { Command, InvalidArgumentError } from 'commander';
 
 import { adversarial } from '../src/adversarial/index.js';
+import { discover } from '../src/discover/index.js';
+import { reviewer } from '../src/reviewer/index.js';
 import { format } from '../src/format/index.js';
 import { parse } from '../src/parse/index.js';
 import { cost, isCustomRateCard, lookupRate, rateCard } from '../src/rates/index.js';
@@ -85,6 +87,27 @@ const commands = [
     run: ({ model, list }) => tier(model, list),
   },
   {
+    name: 'discover',
+    description: 'Find reviewer CLIs and the configured OpenAI gateway. Supply a route to read its model catalog.',
+    example: {},
+    args: {
+      route: { type: 'string', description: 'Route from discover. Use openai-gateway for OPENAI_BASE_URL.' },
+      aliases: { type: 'json', description: 'For openai-gateway, map exact deployment IDs to upstream model IDs.' },
+    },
+    run: ({ route, aliases }) => discover(route, { aliases }),
+  },
+  {
+    name: 'reviewer',
+    description: 'Choose an independent reviewer from a discovered inventory.',
+    example: { model: 'gpt-6.2-astra', inventory: { candidates: [{ id: 'grok-4.7', route: 'grok-build', access: 'available' }] } },
+    args: {
+      model: { type: 'string', required: true, description: 'Source model ID or name.' },
+      inventory: { type: 'json', required: true, description: 'Object with candidates. Each has id, route and access (available, listed, denied). Optional account scopes a denial. Optional model identifies the upstream model.' },
+      strict: { type: 'boolean', description: 'Require the same price tier.' },
+    },
+    run: ({ model, inventory, strict }) => reviewer(model, inventory, { strict }),
+  },
+  {
     name: 'adversarial',
     description: 'Pick a same-band rival from another provider in list.',
     example: { model: 'gpt-6.2-sol-high', list: ['claude-sonnet-5-5-high', 'gemini-4-neon-low'], judge: true },
@@ -146,7 +169,7 @@ const program = new Command();
 
 program
   .name('agent-models')
-  .description('Call parse, format, tier, adversarial, and rates. Run "agent-models schema" for the JSON fields and a working example of each command.')
+  .description('Discover model catalogs, select reviewers, parse IDs, and look up rates. Run "agent-models schema" for the JSON fields and a working example of each command.')
   .version(pkg.version)
   .configureOutput({
     writeOut: (str) => process.stderr.write(str),
@@ -168,7 +191,7 @@ for (const spec of commands) {
    * @returns {Promise<void>}
    */
   command.action(async function action(options) {
-    emit(spec.run(await resolveArgs(spec, options, this)));
+    emit(await spec.run(await resolveArgs(spec, options, this)));
   });
 }
 

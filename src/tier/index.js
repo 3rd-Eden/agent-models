@@ -8,7 +8,7 @@ import { bandFor, resolve } from './resolve.js';
  *
  * @param {string} model Model id, or a loose name such as `haiku 5.5`.
  * @param {string[]} list Candidate model ids. Entries that do not parse, or that have no price, are skipped.
- * @returns {{ tier: 'default' | 'low' | 'mid' | 'high' | 'expensive', models: string[] } | undefined} The band and the other families in it, in list order. Undefined when the model has no single price.
+ * @returns {{ tier: import('./resolve.js').PriceTier, models: string[] } | undefined} The band and the other families in it, in list order. Undefined when the model has no single price.
  */
 export function tier(model, list) {
   if (typeof model !== 'string' || !Array.isArray(list)) return undefined;

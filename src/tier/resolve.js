@@ -2,6 +2,8 @@ import { PROVIDERS } from '../constants.js';
 import { parse } from '../parse/index.js';
 import { rateCard } from '../rates/card.js';
 
+/** @typedef {'default' | 'low' | 'mid' | 'high' | 'expensive'} PriceTier Band for the price per million output tokens. */
+
 const families = new Map();
 
 for (const price of rateCard.rows) {
@@ -31,7 +33,7 @@ const aliasNames = [...aliases.keys()].sort((left, right) => right.length - left
 /**
  * Map an output price per million tokens to a cost band.
  * @param {number} output USD per million generated tokens.
- * @returns {'default' | 'low' | 'mid' | 'high' | 'expensive'} The band that contains `output`.
+ * @returns {PriceTier} The band that contains `output`.
  */
 function bandForOutput(output) {
   if (output < 2) return 'default';
@@ -44,7 +46,7 @@ function bandForOutput(output) {
 /**
  * Resolve a model id or a loose name to one cost band and the families it names.
  * @param {string} model Model id, or a loose name such as `haiku 5.5`.
- * @returns {{ tier: string, families: Array<{ provider: string, name: string }> } | undefined} The band and matching families, or undefined when the name spans bands or has no price.
+ * @returns {{ tier: PriceTier, families: Array<{ provider: string, name: string }> } | undefined} The band and matching families, or undefined when the name spans bands or has no price.
  */
 export function resolve(model) {
   const parsed = parse(model);
@@ -61,7 +63,7 @@ export function resolve(model) {
  * @param {string} provider Provider name, such as Anthropic.
  * @param {string} name Family name, such as Haiku.
  * @param {string | null} version Family version, or null when the caller did not name one.
- * @returns {string | undefined} The band, or undefined when the family is unknown or the version is required.
+ * @returns {PriceTier | undefined} The band, or undefined when the family is unknown or the version is required.
  */
 export function bandFor(provider, name, version) {
   const family = families.get(familyKey(provider, name));
@@ -75,7 +77,7 @@ export function bandFor(provider, name, version) {
  * A `v` prefix stays with its version, so `v5.6` is `5.6`. Words left over after the name,
  * version, and provider must be empty, so an unmapped family cannot inherit another price.
  * @param {string} model Loose name, such as `haiku 5.5` or `Haiku`.
- * @returns {{ tier: string, families: Array<{ provider: string, name: string }> } | undefined} The band and families for the longest matching name, or undefined when the name is ambiguous or unpriced.
+ * @returns {{ tier: PriceTier, families: Array<{ provider: string, name: string }> } | undefined} The band and families for the longest matching name, or undefined when the name is ambiguous or unpriced.
  */
 function loose(model) {
   const text = normalize(model);
@@ -124,7 +126,7 @@ function loose(model) {
  * @param {string} name Lowercased family name.
  * @param {string | null} version Version to require, or null to accept a family whose versions share one band.
  * @param {Set<string>} hints Provider names that must own the family. Empty means any provider.
- * @returns {{ tier: string, families: Array<{ provider: string, name: string }> } | undefined} The shared band and families, or undefined when none match or the bands disagree.
+ * @returns {{ tier: PriceTier, families: Array<{ provider: string, name: string }> } | undefined} The shared band and families, or undefined when none match or the bands disagree.
  */
 function matchName(name, version, hints) {
   const matched = [];
