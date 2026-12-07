@@ -1,8 +1,8 @@
 # agent-models
 
-Parse an AI model id into its name, version, effort, provider, and known weight data. Format parsed results with a template. Find other models in the same cost band.
+Parse an AI model id into its name, version, effort, provider, and known weight data. Format parsed results with a template. Find peers in the same cost band and estimate token costs.
 
-This package is ESM. It exports `agent-models/parse`, `agent-models/format`, and `agent-models/tier`.
+This package is ESM. It exports `agent-models/parse`, `agent-models/format`, `agent-models/tier`, and `agent-models/rates`.
 
 ## Install
 
@@ -121,7 +121,7 @@ model.weights;
 
 Import `tier` from `agent-models/tier`. `tier(model, list)` reads `model` as an id or a loose name such as `haiku 5.5`. It returns the cost band and every entry of `list` in that band.
 
-The band is the standard output price per 1M tokens.
+The band uses the standard USD output price per million tokens from the bundled rate card.
 
 | Band | Output price | Examples |
 | --- | --- | --- |
@@ -152,6 +152,51 @@ tier('haiku 5.5', [
 tier('claude-fable-5-2-max', []);
 // { tier: 'expensive', models: [] }
 ```
+
+## Look up rates and estimate cost
+
+`rateCard` contains a dated snapshot of short-context, standard text rates. Its rows list supported model IDs and the source of each rate. `lookupRate(id)` returns a row's rates, currency, token unit, denominator, source, and date. Some rows have only a reference output price for cost bands.
+
+```js
+import { cost, lookupRate, rateCard } from 'agent-models/rates';
+
+lookupRate('xai/grok-4.7');
+// { source: 'https://docs.grok.com/developers/models/grok-4.7',
+//   date: '2026-12-07', currency: 'USD', per: 1000000, unit: 'tokens',
+//   input: 2, output: 6, cached: 0.5, maxInputTokens: 200000 }
+
+cost({ input: 100_000, output: 50_000, cached: 0 }, rateCard, 'xai/grok-4.7');
+// { value: 0.5, currency: 'USD', entries: null,
+//   provenance: { kind: 'estimate', source: 'https://docs.grok.com/developers/models/grok-4.7',
+//                 date: '2026-12-07', currency: 'USD', model: 'xai/grok-4.7' } }
+```
+
+Pass uncached input tokens as `input`, generated tokens as `output`, and cache hits as `cached`. If your usage reports total input inclusive of cache hits, subtract those hits from input before estimating. Provide an explicit zero for each priced bucket you know had no usage. A missing count or an incomplete bundled rate returns `null`. Cache writes, storage, tools, surcharges, currency conversions, and provider rounding are outside this calculation.
+
+Pass `rateCard` explicitly to estimate usage you know qualifies for standard rates. Apply the bundled card per request. The estimator returns `null` if uncached input plus cache hits exceeds the row's `maxInputTokens`. You can add the separate estimates for multiple eligible requests.
+
+Bundled lookup uses the exact listed IDs. `grok-4.7` selects standard Cursor rates, and `xai/grok-4.7` selects the SpaceXAI API rate. Use a customized card for different rates, including accelerated, long-context, or platform-specific prices.
+
+### Use historical or custom rates
+
+Supply a card to `lookupRate(id, card)` or `cost(tokens, card, id)`. The card must have a source, date, currency, and a `models` object keyed by exact IDs. `per` defaults to 1,000,000 tokens. Use `isCustomRateCard(card)` to validate the shape of the complete card.
+
+```js
+import { cost } from 'agent-models/rates';
+
+const model = 'grok-4.7[context=256k,reasoning_effort=high,fast=true]';
+const card = {
+  source: 'https://cursor.com/docs/models/grok-4-7',
+  date: '2026-12-07',
+  currency: 'USD',
+  models: { [model]: { input: 4, output: 12, cached: 1 } },
+};
+
+cost({ input: 1_000_000, output: 500_000, cached: 0 }, card, model).value;
+// 10
+```
+
+A custom card is used on its own. An exact model ID absent from the card returns `null` for estimation. A row may list only the buckets that its source prices. The estimator sums those buckets and requires a count for each listed rate, including zero rates.
 
 ## Known providers
 
