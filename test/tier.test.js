@@ -131,6 +131,32 @@ describe('tier', { concurrency: true }, () => {
     assert.equal(tier('muse-wonder-1.0-max', []), undefined);
     assert.equal(tier('kimi-k2.7-code', []), undefined);
     assert.equal(tier('gpt-5.3', []), undefined);
+    assert.equal(tier('Luna v9.6', []), undefined);
+    assert.equal(tier('GPT 5.5 Nano', ['claude-opus-5-5-max']), undefined);
+    assert.equal(tier('GPT 5.2 Codex', ['claude-sonnet-5-high']), undefined);
+  });
+
+  it('keeps a v-prefixed version whole and requires the named family to be priced', () => {
+    assert.deepEqual(tier('Sol v5.6', ['claude-opus-5-5-max', 'claude-sonnet-5-high']), {
+      tier: 'high',
+      models: ['claude-opus-5-5-max'],
+    });
+    assert.deepEqual(tier('Sol 5.6', ['claude-opus-5-5-max', 'claude-sonnet-5-high']), {
+      tier: 'high',
+      models: ['claude-opus-5-5-max'],
+    });
+    assert.deepEqual(tier('haiku v55', ['gpt-6-luna-high']), {
+      tier: 'default',
+      models: ['gpt-6-luna-high'],
+    });
+    assert.deepEqual(tier('DeepSeek V4.1 Flash 1017', ['gpt-6-luna-low', 'claude-sonnet-5-high']), {
+      tier: 'default',
+      models: ['gpt-6-luna-low'],
+    });
+    assert.deepEqual(tier('gpt 5.4', ['claude-sonnet-5-high', 'claude-opus-5-5-max']), {
+      tier: 'mid',
+      models: ['claude-sonnet-5-high'],
+    });
   });
 
   it('treats a loose grok 4.7 as both providers and a bare id as Cursor', () => {
