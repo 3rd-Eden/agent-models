@@ -1,14 +1,105 @@
-# agent-models
+# ![agent-models — An owl compares two portraits of the same pigeon.](docs/images/header.png)
 
-`agent-models` turns an ID like `claude-haiku-5-5-max` into a name you can display or log. Given a list of available models, it can find alternatives in the same price range or pick a reviewer from another provider. It also estimates the token cost of a request using a bundled or custom rate card.
+**Build a model picker without writing a parser for every provider.** `agent-models` turns LLM IDs into names, versions and reasoning effort. It finds alternatives in the same price tier and keeps the exact IDs your application needs.
 
-## Quick start
+For example, `gpt-6-luna-low` and `gpt-6-luna-high` both match Haiku 5.5 on output price. They give you two effort settings for the same model.
 
-```bash
+Use the utilities separately to [format labels](#parse-and-format-model-ids), [compare models](#find-models-in-the-same-price-range), [choose a reviewer](#choose-a-reviewer) or [estimate token costs](#estimate-the-cost-of-a-request).
+
+## Install
+
+Use Node.js 22.12 or later and npm. The package includes a JSON CLI and JavaScript ES modules.
+
+```sh
 npm install agent-models
 ```
 
-Import the function you need from its ES module, or use the [command line](#command-line).
+## Quick start
+
+Same pigeon, different feathers. The `high` in `gpt-6-luna-high` tells you the reasoning effort. The model name is still Luna.
+
+Run these commands offline after installation. You need no API key, model client or agent harness.
+
+```sh
+npx agent-models parse \
+  --model gpt-6-luna-high
+```
+
+```json
+{
+  "id": "gpt-6-luna-high",
+  "name": "Luna",
+  "version": "6",
+  "effort": "high",
+  "provider": "OpenAI"
+}
+```
+
+Now find alternatives to Haiku 5.5 in a list of IDs.
+
+```sh
+npx agent-models tier \
+  --model "haiku 5.5" \
+  --list gpt-6-luna-low \
+  --list gpt-6-luna-high \
+  --list gemini-3-flash
+```
+
+```json
+{
+  "tier": "default",
+  "models": [
+    "gpt-6-luna-low",
+    "gpt-6-luna-high"
+  ]
+}
+```
+
+Both Luna IDs match. Gemini 3 Flash is in a different tier. **`tier` compares output prices and ignores effort.** An agent can read `models`, parse each ID and keep the one with the requested effort.
+
+<details>
+<summary>Watch both CLI commands</summary>
+
+The recording uses `jq` to indent the JSON.
+
+<img width="540" src="docs/images/models.gif" alt="The CLI reads high effort from the Luna ID and returns both low and high Luna IDs in Haiku’s price tier.">
+
+</details>
+
+### Pick the effort you want
+
+In JavaScript, combine `tier` and `parse` with `find`. Save this as `pick.mjs` and run `node pick.mjs`.
+
+```js
+import { parse }
+  from 'agent-models/parse';
+import { tier }
+  from 'agent-models/tier';
+
+const candidates = [
+  'gpt-6-luna-low',
+  'gpt-6-luna-high',
+  'gemini-3-flash',
+];
+
+const matches = tier(
+  'haiku 5.5', candidates
+);
+const id = matches?.models.find(
+  candidate =>
+    parse(candidate)?.effort === 'high'
+);
+
+console.log(id);
+// gpt-6-luna-high
+```
+
+Here, your `find` condition chooses high effort. If the source has no single known tier or no candidate matches, `id` is `undefined`. Version 0.4.0 does not recommend an effort level or enforce a spending limit.
+
+
+## Parse and format model IDs
+
+Use a short label in a log and keep the original ID for the next call. Import each utility from its own subpath. Save JavaScript examples as separate `.mjs` files and run them with Node.js. The parser recognizes IDs from tools such as Amazon Bedrock, Vertex AI, OpenRouter and Vercel AI Gateway.
 
 ```js
 import { parse } from 'agent-models/parse';
@@ -40,15 +131,22 @@ format(model, '{model:version} {model:name} - {model:provider}');
 format(model, 'GPT-{model:version} {model:name} · {model:provider}');
 // 'GPT-6 Luna · OpenAI'
 
-format(parse('claude-haiku-4-5-20251001'), 'Claude {model:name} {model:version} ({model:date}) · {model:provider}');
+format(
+  parse('claude-haiku-4-5-20251001'),
+  'Claude {model:name} {model:version} ({model:date}) · {model:provider}'
+);
 // 'Claude Haiku 4.5 (2025-10-01) · Anthropic'
 ```
 
-For gateway IDs, dated snapshots, and weight licenses, see the [model ID reference](#model-id-reference).
+Check the character before the date. A hyphen gives you a snapshot date. An `@` marks a deployment, so `parse` omits `date` and `format` leaves `{model:date}` empty.
+
+<img width="700" src="docs/images/snapshot.png" alt="claude-haiku-4-5-20251001 returns the date 2025-10-01. claude-haiku-4-5@20251001 has no date field.">
+
+See the [model ID reference](#model-id-reference) for more examples.
 
 ## Find models in the same price range
 
-`tier(model, list)` returns the model's price band and the IDs of other families in that band. The band depends on the standard USD price per million **output** tokens. Pass a model ID or a name such as `haiku 5.5`, followed by your list of candidate IDs. Use an empty list to look up the band alone.
+`tier(model, list)` returns the model's price band and the IDs of other families in that band. The band depends on the bundled card’s standard USD price per million **output** tokens. Pass a model ID or a name such as `haiku 5.5`, followed by your list of candidate IDs. Use an empty list to look up the band alone.
 
 ```js
 import { tier } from 'agent-models/tier';
@@ -66,7 +164,7 @@ tier('claude-fable-5-2-max', []);
 // { tier: 'expensive', models: [] }
 ```
 
-Both Luna entries match Haiku 5.5 on price, even though their effort settings differ. The result keeps them in list order. It excludes the requested family at every version and skips unknown or unpriced candidates. Other families from the same provider can match.
+The `fast` suffix stays in the returned ID. Both Luna entries match Haiku 5.5 on price, even though their effort settings differ. The result keeps them in list order. It excludes the requested family at every version and skips unknown or unpriced candidates. Other families from the same provider can match.
 
 If versions of a family fall in different bands, specify the version. For example, `haiku` returns `undefined` because Haiku 5.5 is `default` and Haiku 4.5 is `low`. An unpriced model also returns `undefined`.
 
@@ -87,58 +185,151 @@ Composer, Auto, Codex, Grok 4.5 and 4.6, Muse, and Kimi K2.7 Code have no price 
 
 </details>
 
-## Discover a reviewer
+## Choose a reviewer
 
-Run `agent-models discover` to find supported CLIs on PATH and a configured OpenAI-compatible gateway. Listing routes is offline. Read a catalog with a command such as `agent-models discover --route grok-build`. Each catalog entry has access `listed` until the caller confirms access for that account.
+Use `reviewer` when you have candidates with access information. It selects a model from another provider and family. Your application supplies the inventory and runs the review.
 
-The PATH search covers executable files on POSIX and native .exe and .com files on Windows. Add host-only tools and Windows script shims to the inventory from the session. For a route with `catalog: "session"`, get exact IDs from the host's session. Include callable native reviewers with route `native`.
+Astra wrote the draft. Fable is in Astra’s price tier, but all you have is a catalog entry. You know your account can use Grok. Which one gets the red pencil?
 
-Pass one inventory to the selector. The same functions are available from `agent-models/discover` and `agent-models/reviewer`.
+Save this sample inventory as `desk.json`. Each route identifies the tool that accepts the ID. The selector only reads the supplied data.
 
-```sh
-agent-models reviewer --model gpt-6.2-astra --inventory '{"candidates":[{"id":"claude-fable-5-2","route":"cursor","access":"listed"},{"id":"grok-4.7","route":"grok-build","access":"available"}]}'
-```
-
-This returns Grok 4.7 with `tier: "expensive"`, `reviewerTier: "low"`, and `match: "cross-tier"`. Set `available` only with evidence for that route and account. A user statement or a successful review can supply this evidence. Mark an entitlement rejection `denied`. Set the same optional `account` label on wrappers that share the entitlement. A denial then applies to that model across those wrappers. Without a label it applies to the route alone. Omit candidates outside the user's allowed set.
-
-The selector checks available models first. Within each access group it prefers the source price tier, then native dispatch. It uses the provider order below to break ties. A catalog-only choice keeps its `listed` status. Use `--strict` to require the same price tier. A known source with no eligible rival returns `reviewer: null`. An unknown source returns JSON `null`. The output preserves the route and full launch ID. Supply the optional upstream `model` for gateway IDs.
-
-### OpenAI-compatible gateways
-
-Discovery uses the OpenAI client's `baseURL` when you supply a client. Otherwise it reads `OPENAI_BASE_URL`. A custom HTTP or HTTPS endpoint adds the `openai-gateway` route. An unset URL or the standard OpenAI endpoint leaves that route out.
-
-Some gateways advertise a deployment name such as `review-prod`. Map that name to its upstream model so the selector can compare providers and price tiers. An explicit mapping takes precedence over the optional `upstream_model` field in a gateway's catalog. If neither supplies a mapping, the selector uses the advertised ID. An opaque ID with no known price tier stays in the catalog.
-
-```js
-import OpenAI from 'openai';
-import { discover } from 'agent-models/discover';
-import { reviewer } from 'agent-models/reviewer';
-
-const client = new OpenAI({ baseURL: 'https://gateway.example.com/tenant/v1' });
-const catalog = await discover('openai-gateway', {
-  client,
-  aliases: { 'review-prod': 'claude-fable-5-2' },
-});
-const match = reviewer('gpt-6.2-astra', catalog, { strict: true });
-if (match?.reviewer) {
-  await client.chat.completions.create({
-    model: match.reviewer.id, // The gateway accepts review-prod.
-    messages: [{ role: 'user', content: 'Review this proposed change.' }],
-  });
+```json
+{
+  "candidates": [
+    {
+      "id": "claude-fable-5-2",
+      "route": "cursor",
+      "access": "listed"
+    },
+    {
+      "id": "grok-4.7",
+      "route": "grok-build",
+      "access": "available"
+    }
+  ]
 }
 ```
 
-With a client, discovery calls `client.models.list()` with the client's authentication. From the CLI, set `OPENAI_BASE_URL` to the full API root, including any tenant path and API version. Discovery sends `GET` to the `models` collection under that root and uses `OPENAI_API_KEY` for bearer authentication when set.
-
 ```sh
-agent-models discover --route openai-gateway --aliases '{"review-prod":"claude-fable-5-2"}'
+npx agent-models reviewer \
+  --model gpt-6.2-astra \
+  --inventory @desk.json
 ```
 
-## Choose a reviewer
+Grok gets the pencil. The CLI prints one JSON value, shown here with indentation.
 
-Use `adversarial(model, list)` to choose a model to review another model's work. It accepts the same inputs as `tier` and returns matching IDs from one other provider in the same band. It skips the original family even when another provider offers it, as with Grok. The JavaScript option `{ fallback: true }` also permits another band if no same-band rival exists. Use `reviewer` when you have per-route access evidence.
+```json
+{
+  "tier": "expensive",
+  "reviewer": {
+    "id": "grok-4.7",
+    "route": "grok-build",
+    "access": "available"
+  },
+  "reviewerTier": "low",
+  "match": "cross-tier"
+}
+```
+
+<details>
+<summary>Watch the CLI select a reviewer (5 seconds)</summary>
+
+The demo pipes the output through `jq` for indentation.
+
+<img width="520" src="docs/images/reviewer.gif" alt="The reviewer command reads desk.json and selects the available Grok model through grok-build across price tiers.">
+
+</details>
+
+**Add `--strict` to require the same price tier.** The flag only changes the price constraint. A listed reviewer still needs access confirmation.
+
+| Reviewer | Mode | Result |
+| --- | --- | --- |
+| <img src="docs/images/available.png" width="72" alt="Owl with key"> | Default | `grok-4.7` is `available`. The match is `cross-tier`. |
+| <img src="docs/images/listed.png" width="72" alt="Heron portrait"> | `--strict` | `claude-fable-5-2` is `listed`. The match is `same-tier`. |
+
+Pass the ID of the model that **wrote the draft**. Stop on a command error, a `null` result or a `null` reviewer. Check `reviewer.access` before you use `reviewer.id` on `reviewer.route`. If the account rejects the model, mark it `denied` and select again.
+
+### Describe the candidates
+
+Keep candidates within the limits of your application. Use route `native` for a built-in model.
+
+- **`listed`** means the catalog advertises the ID. The listing alone cannot confirm account access.
+- **`available`** means the user confirmed access or a call succeeded on that route and account.
+- **`denied`** records an access rejection. Give routes that share access the same optional `account` label. A denial then covers that model across those routes. If either entry lacks a label, the denial applies only on the same route.
+
+### How the selector decides
+
+The reviewer must have a known price tier and differ from the author in both provider and family. The selector checks available candidates before listed ones. It ignores trailing settings such as `[effort=high]` during comparison and keeps them in the returned ID. Within each group, it prefers the source tier, then the native route, then [provider order](#provider-order). A different tier can cost more or less.
+
+If no rival qualifies, you get the source tier with `reviewer`, `reviewerTier` and `match` all set to `null`. If the source has no single known tier, the CLI prints `null` and JavaScript returns `undefined`. An invalid inventory causes a command error or a JavaScript `TypeError`.
+
+<details>
+<summary>Run the same selection in JavaScript</summary>
+
+Save this as `review.mjs` beside `desk.json` and run `node review.mjs`. It prints the same result as the reviewer command above. Pass `{ strict: true }` as a third argument to require the same tier.
+
+```js
+import { reviewer } from 'agent-models/reviewer';
+import inventory from './desk.json' with { type: 'json' };
+
+const selection = reviewer('gpt-6.2-astra', inventory);
+console.log(JSON.stringify(selection, null, 2));
+```
+
+</details>
+
+## Use a gateway deployment ID
+
+One owl, two badges. Use `model` to compare providers and price tiers. Send `id` back to the gateway when you start the review.
+
+![The owl’s lookup badge says model, grok-4.7. Its key is attached to the deployment badge, id, review-prod.](docs/images/gateway.png)
+
+Here is an offline example for a gateway that calls Grok `review-prod`.
+
+```js
+import { reviewer } from 'agent-models/reviewer';
+
+const selection = reviewer('gpt-6.2-astra', {
+  candidates: [{
+    id: 'review-prod',
+    model: 'grok-4.7',
+    route: 'openai-gateway',
+    access: 'listed',
+  }],
+});
+
+console.log(selection);
+// {
+//   tier: 'expensive',
+//   reviewer: {
+//     id: 'review-prod', model: 'grok-4.7',
+//     route: 'openai-gateway', access: 'listed'
+//   },
+//   reviewerTier: 'low',
+//   match: 'cross-tier'
+// }
+```
+
+If you omit `model`, the selector uses `id` for comparison. An opaque deployment name with no known price tier cannot qualify.
+
+## Pick a reviewer and a judge from a list
+
+If you have only IDs, pass the author’s model ID or name and a list of candidates to `adversarial(model, list)`. It returns matching IDs from one other provider in the same price tier. It skips the original family even when another provider offers it, as with Grok. The JavaScript option `{ fallback: true }` also permits another band if no same-band rival exists. Use `reviewer` when you have per-route access evidence.
 
 For example, if Sol 6.2 wrote the answer and your list contains Sonnet 5.5 and Neon, the function selects Sonnet for review. Pass `{ judge: true }` as the third argument to include Neon as a tie-breaker. Each array keeps your original list order.
+
+```sh
+npx agent-models adversarial --model gpt-6.2-sol-high \
+  --list claude-sonnet-5-5-high --list gemini-4-neon-low --judge
+```
+
+```json
+{
+  "tier": "mid",
+  "adversarial": ["claude-sonnet-5-5-high"],
+  "judge": ["gemini-4-neon-low"]
+}
+```
 
 <details>
 <summary>Reviewer and judge examples in JavaScript</summary>
@@ -176,6 +367,8 @@ adversarial('haiku 5.5', ['gpt-6-luna-high', 'gemini-4-neon-low', 'gemini-3-flas
 
 </details>
 
+### Provider order
+
 | Original provider | Reviewer providers to try first |
 | --- | --- |
 | OpenAI | Anthropic, then Google |
@@ -189,7 +382,11 @@ If the original model has no single price band, the function returns `undefined`
 
 ## Estimate the cost of a request
 
-Use `lookupRate(id)` to see the rates for an exact model ID. Use `cost(tokens, rateCard, id)` to estimate one request at those rates. For example, the bundled card prices `xai/grok-4.7` at $2 per million uncached input tokens and $6 per million output tokens. The request below costs an estimated $0.50.
+A tier compares output prices. To estimate token costs, count uncached input, output and cache reads separately. Use the exact ID from the rate card. The card caps `grok-4.7` at 256,000 input tokens and `xai/grok-4.7` at 200,000.
+
+![100,000 uncached input tokens cost $0.20, 50,000 output tokens cost $0.30 and zero cache reads cost $0.00. The estimate is $0.50.](docs/images/estimate.png)
+
+Use `lookupRate(id)` to see the rates for an exact model ID. Use `cost(tokens, rateCard, id)` to estimate one request at those rates. The bundled card prices `xai/grok-4.7` at $2 per million uncached input tokens and $6 per million output tokens. The estimate is $0.50 on the December 7, 2026 card. Your provider determines the final charge.
 
 ```js
 import { cost, lookupRate, rateCard } from 'agent-models/rates';
@@ -224,7 +421,7 @@ The card contains a dated snapshot of standard, short-context text rates. Each r
 
 ### Use historical or custom prices
 
-Pass your card to `lookupRate(id, card)` or `cost(tokens, card, id)` for historical, accelerated, long-context, or platform-specific prices. Give the card a `source`, `date`, `currency`, and a `models` object keyed by exact IDs. `per` sets the number of tokens each rate covers and defaults to 1,000,000.
+Pass your card to `lookupRate(id, card)` or `cost(tokens, card, id)` for historical, accelerated, long-context, or platform-specific prices. Custom rates affect lookup and cost estimates only. Tier comparisons still use the bundled card. Give the card a `source`, `date`, `currency`, and a `models` object keyed by exact IDs. `per` sets the number of tokens each rate covers and defaults to 1,000,000.
 
 ```js
 import { cost } from 'agent-models/rates';
@@ -245,17 +442,22 @@ cost({ input: 1_000_000, output: 500_000, cached: 0 }, card, model).value;
 
 ## Command line
 
-Use Node.js 22.12 or later for the CLI. Run `npx agent-models schema` for the fields and a working example for every command. You can pass individual flags, supply a JSON object with `--json`, or pipe the same object to standard input when you pass no flags.
+Run `npx agent-models schema` for the fields and a working example for every command. You can pass individual flags, supply a JSON object with `--json`, or pipe the same object to standard input when you pass no flags.
 
 ```bash
 npx agent-models schema
 
-npx agent-models adversarial --json '{"model":"gpt-6.2-sol-high","list":["claude-sonnet-5-5-high","gemini-4-neon-low"],"judge":true}'
+npx agent-models adversarial --json \
+  '{"model":"gpt-6.2-sol-high","list":["claude-sonnet-5-5-high","gemini-4-neon-low"],"judge":true}'
 
-npx agent-models cost --json '{"model":"xai/grok-4.7","input":100000,"output":50000,"cached":0}'
+npx agent-models cost --json \
+  '{"model":"xai/grok-4.7","input":100000,"output":50000,"cached":0}'
 
 npx agent-models parse --model claude-haiku-5-5-max
 ```
+
+<details>
+<summary>Command arguments and defaults</summary>
 
 | Command | Arguments |
 | --- | --- |
@@ -270,11 +472,66 @@ npx agent-models parse --model claude-haiku-5-5-max
 
 In JSON, use an array of strings for `list` and numbers for token counts. With flags, repeat `--list` once per ID. The `--parsed`, `--inventory`, `--aliases`, and `--card` flags accept inline JSON or a file such as `@./file.json`.
 
+</details>
+
 A successful command writes one JSON value followed by a newline. Scripts can read it with `JSON.parse`. A JavaScript result of `undefined` appears as `null` with exit code 0. Invalid fields cause a nonzero exit. The error names the field and shows an example argument object.
+
+### Catalog discovery in 0.4.0
+
+Parsing, selection and cost estimates work on supplied data. Version 0.4.0 also ships a separate `discover` command that can run other tools or contact a gateway. Skip it if your application manages these connections.
+
+<details>
+<summary>Existing discovery routes, credentials and side effects</summary>
+
+Run `npx agent-models discover` to list supported tools on `PATH` and any configured OpenAI-compatible gateway. This step is offline. In JavaScript, call `discover()` from `agent-models/discover`.
+
+Read the `catalog` field on each route to decide what to do next.
+
+| Catalog | Routes | Get the IDs |
+| --- | --- | --- |
+| `cli` | `codex`, `cursor`, `grok-build`, `opencode` | Use a command such as `npx agent-models discover --route grok-build`. This runs the installed tool’s catalog command. |
+| `session` | `claude`, `gemini`, `copilot` | Read the host’s model picker. Discovery returns an empty `candidates` array for these routes. |
+| `api` | `openai-gateway` | Read the gateway catalog with an HTTP request. |
+
+Discovery checks executable files on POSIX and native `.exe` and `.com` files on Windows. Add host-only tools and Windows script shims from the session. Catalog entries have access `listed`. An unknown route or a failed CLI catalog read throws an error. For a gateway, the promise rejects.
+
+For a real catalog, set `OPENAI_BASE_URL` to the trusted gateway’s full API root, including the tenant path and API version. The CLI sends `GET` to the `models` collection there. It sends `OPENAI_API_KEY` as a bearer token if set. The standard OpenAI endpoint and an unset URL both leave this route out.
+
+```sh
+npx agent-models discover --route openai-gateway \
+  --aliases '{"review-prod":"grok-4.7"}'
+```
+
+An explicit alias takes precedence over the gateway’s `upstream_model` field. Otherwise the selector tries the advertised ID. An opaque ID without a known tier stays in the catalog but cannot win.
+
+**With an OpenAI client**
+
+For this example, install the optional client with `npm install openai`. Set the gateway URL and key first. The client’s `baseURL` takes precedence over the environment. Discovery calls `client.models.list()` with the client’s authentication. Only a gateway catalog read returns a promise.
+
+```js
+import OpenAI from 'openai';
+import { discover } from 'agent-models/discover';
+import { reviewer } from 'agent-models/reviewer';
+
+const client = new OpenAI({ baseURL: process.env.OPENAI_BASE_URL });
+const catalog = await discover('openai-gateway', {
+  client,
+  aliases: { 'review-prod': 'grok-4.7' },
+});
+const selection = reviewer('gpt-6.2-astra', catalog);
+console.log(selection);
+```
+
+The result depends on the catalog. Filter it to the allowed candidates before selection in your application. For a catalog with only `review-prod`, the result matches the [offline gateway example](#use-a-gateway-deployment-id). After you confirm access, pass `selection.reviewer.id` as the `model` in your own request.
+
+</details>
 
 ## Model ID reference
 
 An explicit owner selects the provider. For example, `xai/grok-4.7` and `us.xai.grok-4.7` both resolve to SpaceXAI. For a bare ID, the longest matching family prefix selects the provider. Both `cursor-grok` and `grok` identify Cursor.
+
+<details>
+<summary>Examples of model IDs and parsed fields</summary>
 
 | ID | Name | Version | Effort | Provider |
 | --- | --- | --- | --- | --- |
@@ -290,6 +547,8 @@ An explicit owner selects the provider. For example, `xai/grok-4.7` and `us.xai.
 | `amazon/ergo-1.0` | Ergo | 1.0 | `null` | Amazon |
 | `openai/auto` | Auto | `null` | `null` | OpenAI |
 
+</details>
+
 <details>
 <summary>Version, effort, date, and deployment markers</summary>
 
@@ -303,6 +562,8 @@ An explicit owner selects the provider. For example, `xai/grok-4.7` and `us.xai.
 
 <details>
 <summary>Unknown IDs and provider-specific aliases</summary>
+
+These fragments use the `parse` import above.
 
 ```js
 parse('');
@@ -327,12 +588,16 @@ parse('anthropic/auto');
 <details>
 <summary>Model weights and licenses</summary>
 
-When the package has weight data for a provider, name, and version, `parse` includes the access type, license, and source in `weights`. If it omits `weights`, access is unknown.
+When the package has weight data for a provider, name, and version, `parse` includes the access type, license, and source in `weights`. If it omits `weights`, weight access is unknown. This fragment uses the `parse` import above.
 
 ```js
 const model = parse('ergo-1.0');
 model.weights;
-// { access: 'open-weight', license: 'Amazon Ergo Open-Weights License', source: 'https://www.aboutamazon.com/amazon-ergo' }
+// {
+//   access: 'open-weight',
+//   license: 'Amazon Ergo Open-Weights License',
+//   source: 'https://www.aboutamazon.com/amazon-ergo'
+// }
 ```
 
 </details>
@@ -364,6 +629,8 @@ model.weights;
 
 </details>
 
-## License
+## Help and license
 
-[MIT](LICENSE)
+These examples use `agent-models` 0.4.0. Catalogs and account access can change. Check the date on the bundled card before using an estimate.
+
+[Report an issue](https://github.com/3rd-Eden/agent-models/issues) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
