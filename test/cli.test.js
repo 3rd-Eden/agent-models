@@ -51,6 +51,7 @@ function json(args, input) {
 test('schema prints a working example for every command', () => {
   const contract = json(['schema']);
   assert.equal(contract.call, 'agent-models <command> --json <object>');
+  assert.equal(Object.hasOwn(contract.commands, 'discover'), false);
   assert.equal(readme.includes(JSON.stringify(contract.commands.adversarial.example)), true);
   assert.equal(readme.includes(JSON.stringify(contract.commands.cost.example)), true);
 

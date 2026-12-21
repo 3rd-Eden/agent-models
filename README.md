@@ -566,67 +566,40 @@ npx agent-models parse --model claude-haiku-5-5-max
 | `pick` | `inventory` has the same shape as `reviewer`. Priced or unpriced IDs are accepted. `effort`, `exclude` (JSON), and `count` are optional. |
 | `select` | `inventory` has the same shape as `reviewer`. `minTier`, `maxTier`, `effort`, `exclude` (JSON), and `count` are optional. |
 | `escalate` | `inventory` is required. Pass exactly one of `tier` (a band name) or `failed` (a JSON object with `id` and optional `model`). `maxTier`, `effort`, `exclude`, and `count` are optional. |
-| `discover` | Omit `route` to list installed CLIs and the configured gateway. Supply a route to read its catalog. For `openai-gateway`, `aliases` maps deployment IDs to upstream models. |
 | `reviewer` | Pass the source `model` and an `inventory` with candidates. Set `strict` to require the same price tier. |
 | `lookup-rate`, `cost` | `model` is an exact ID. Both commands use the bundled card unless you supply `card`. For `cost`, pass a count for each category the card prices. |
 | `rate-card` | Prints the bundled card, including the exact IDs. |
 | `is-custom-rate-card` | Pass `card` to check a custom card. |
 
-In JSON, use an array of strings for `list` and numbers for token counts. With flags, repeat `--list` once per ID. The `--parsed`, `--inventory`, `--aliases`, and `--card` flags accept inline JSON or a file such as `@./file.json`.
+In JSON, use an array of strings for `list` and numbers for token counts. With flags, repeat `--list` once per ID. The `--parsed`, `--inventory`, and `--card` flags accept inline JSON or a file such as `@./file.json`.
 
 </details>
 
 A successful command writes one JSON value followed by a newline. Scripts can read it with `JSON.parse`. A JavaScript result of `undefined` appears as `null` with exit code 0. Invalid fields cause a nonzero exit. The error names the field and shows an example argument object.
 
-### Catalog discovery in 0.4.0
+### Migrate catalog discovery from 0.4.0
 
-Parsing, selection and cost estimates work on supplied data. Version 0.4.0 also ships a separate `discover` command that can run other tools or contact a gateway. Skip it if your application manages these connections.
-
-<details>
-<summary>Existing discovery routes, credentials and side effects</summary>
-
-Run `npx agent-models discover` to list supported tools on `PATH` and any configured OpenAI-compatible gateway. This step is offline. In JavaScript, call `discover()` from `agent-models/discover`.
-
-Read the `catalog` field on each route to decide what to do next.
-
-| Catalog | Routes | Get the IDs |
-| --- | --- | --- |
-| `cli` | `codex`, `cursor`, `grok-build`, `opencode` | Use a command such as `npx agent-models discover --route grok-build`. This runs the installed tool’s catalog command. |
-| `session` | `claude`, `gemini`, `copilot` | Read the host’s model picker. Discovery returns an empty `candidates` array for these routes. |
-| `api` | `openai-gateway` | Read the gateway catalog with an HTTP request. |
-
-Discovery checks executable files on POSIX and native `.exe` and `.com` files on Windows. Add host-only tools and Windows script shims from the session. Catalog entries have access `listed`. An unknown route or a failed CLI catalog read throws an error. For a gateway, the promise rejects.
-
-For a real catalog, set `OPENAI_BASE_URL` to the trusted gateway’s full API root, including the tenant path and API version. The CLI sends `GET` to the `models` collection there. It sends `OPENAI_API_KEY` as a bearer token if set. The standard OpenAI endpoint and an unset URL both leave this route out.
+Install `discover-ai` in applications that read catalogs from installed tools or a gateway. Replace `npx agent-models discover` with `npx discover-ai`. Keep the discovery arguments, including `--route` and `--aliases`.
 
 ```sh
-npx agent-models discover --route openai-gateway \
-  --aliases '{"review-prod":"grok-4.7"}'
+npm install discover-ai
+npx discover-ai --route grok-build > catalog.json &&
+  npx agent-models reviewer --model gpt-6.2-astra --inventory @catalog.json
 ```
 
-An explicit alias takes precedence over the gateway’s `upstream_model` field. Otherwise the selector tries the advertised ID. An opaque ID without a known tier stays in the catalog but cannot win.
-
-**With an OpenAI client**
-
-For this example, install the optional client with `npm install openai`. Set the gateway URL and key first. The client’s `baseURL` takes precedence over the environment. Discovery calls `client.models.list()` with the client’s authentication. Only a gateway catalog read returns a promise.
+In JavaScript, replace the `agent-models/discover` import with `discover-ai`. Pass the catalog directly to `reviewer`.
 
 ```js
-import OpenAI from 'openai';
-import { discover } from 'agent-models/discover';
+import { discover } from 'discover-ai';
 import { reviewer } from 'agent-models/reviewer';
 
-const client = new OpenAI({ baseURL: process.env.OPENAI_BASE_URL });
-const catalog = await discover('openai-gateway', {
-  client,
-  aliases: { 'review-prod': 'grok-4.7' },
-});
-const selection = reviewer('gpt-6.2-astra', catalog);
-console.log(selection);
+const catalog = discover('grok-build');
+console.log(reviewer('gpt-6.2-astra', catalog));
 ```
 
-The result depends on the catalog. Filter it to the allowed candidates before selection in your application. For a catalog with only `review-prod`, the result matches the [offline gateway example](#use-a-gateway-deployment-id). After you confirm access, pass `selection.reviewer.id` as the `model` in your own request.
+For `openai-gateway`, await the catalog and pass it to the same selector. Filter the candidates for your application and confirm access before you use the selected launch ID. See the [gateway deployment example](#use-a-gateway-deployment-id).
 
-</details>
+Pin the published `agent-models@0.4.0` for callers that still use the old CLI command or module path.
 
 ## Model ID reference
 

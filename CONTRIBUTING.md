@@ -9,7 +9,7 @@ npm install
 npm test
 ```
 
-The gateway tests use a local HTTP server. The CLI tests use temporary executables. Keep credentials and personal catalogs out of fixtures.
+Use supplied IDs and inventories in tests. Keep credentials and personal catalogs out of fixtures.
 
 ## Reproduce the reviewer demo
 

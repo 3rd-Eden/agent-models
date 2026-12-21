@@ -26,7 +26,7 @@ import { resolve } from '../tier/resolve.js';
  *
  * @param {string} model ID or name of the model that produced the work.
  * @param {object} inventory Models within the caller's account, route, and budget limits.
- * @param {Candidate[]} inventory.candidates Entries from discovery and any known access decisions.
+ * @param {Candidate[]} inventory.candidates Entries from the caller's catalog and known access decisions.
  * @param {object} [options] Constraints on the selected reviewer.
  * @param {boolean} [options.strict=false] Require the source price tier in both access groups.
  * @returns {ReviewSelection | undefined} A match, or an object with `reviewer: null` when

@@ -112,7 +112,6 @@
     "./format": "./src/format/index.js",
     "./tier": "./src/tier/index.js",
     "./select": "./src/select/index.js",
-    "./discover": "./src/discover/index.js",
     "./reviewer": "./src/reviewer/index.js",
     "./adversarial": "./src/adversarial/index.js",
     "./rates": "./src/rates/index.js"
@@ -130,8 +129,5 @@
   "dependencies": {
     "commander": "15.1.0",
     "replaces": "1.0.2"
-  },
-  "devDependencies": {
-    "openai": "7.71.0"
   }
 }
