@@ -177,6 +177,17 @@ describe('parse', { concurrency: true }, () => {
     assert.equal(format(parse('claude-haiku-4-5-20251001'), 'Claude {model:name} {model:version} ({model:date}) · {model:provider}'), 'Claude Haiku 4.5 (2025-10-01) · Anthropic');
   });
 
+  it('reads TypeSafe, Cloudflare, Parallel, and Span prefixes', async () => {
+    assert.deepEqual(parse('typesafe/jev-1.14'), { id: 'typesafe/jev-1.14', name: 'Jev', version: '1.14', effort: null, provider: 'TypeSafe' });
+    assert.equal(parse('jev-1.14').provider, 'TypeSafe');
+    assert.equal(parse('parallel/decisions-fast').provider, 'Parallel');
+    assert.equal(parse('cloudflare/clef-2').provider, 'Cloudflare');
+    assert.equal(parse('clef-2').provider, 'Cloudflare');
+    assert.equal(parse('span/x-1').provider, 'Span');
+    assert.equal(parse('openai/gpt-6-luna-decisions').provider, 'OpenAI');
+    assert.equal(parse('google/gemini-decision-1').provider, 'Google');
+  });
+
   it('returns undefined when the id or provider is unknown', async () => {
     assert.equal(parse(''), undefined);
     assert.equal(parse('   '), undefined);

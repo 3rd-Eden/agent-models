@@ -10,7 +10,8 @@ import { adversarial } from 'agent-models/adversarial';
 import { format } from 'agent-models/format';
 import { parse } from 'agent-models/parse';
 import { cost, isCustomRateCard, lookupRate, rateCard } from 'agent-models/rates';
-import { tier } from 'agent-models/tier';
+import { escalate, pick, select } from 'agent-models/select';
+import { effortRank, tier } from 'agent-models/tier';
 
 const bin = fileURLToPath(new URL('../bin/agent-models.js', import.meta.url));
 const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
@@ -122,4 +123,46 @@ test('a schema mismatch names the field and a missing command exits non-zero', (
   assert.equal(help.status, 0);
   assert.equal(help.stdout, '');
   assert.match(help.stderr, /schema/);
+});
+
+test('pick returns the same selection as its JavaScript export', () => {
+  const inventory = { candidates: [
+    { id: 'typesafe/jev-1.14', route: 'native', access: 'available' },
+    { id: 'openai/gpt-6-luna-decisions', route: 'native', access: 'available' },
+    { id: 'google/gemini-decision-1', route: 'native', access: 'available' },
+  ] };
+  const picked = json(['pick', '--json', JSON.stringify({ inventory, count: 3 })]);
+  assert.deepEqual(picked, pick(inventory, { count: 3 }));
+  assert.deepEqual(picked.candidates.map((candidate) => candidate.id), inventory.candidates.map((candidate) => candidate.id));
+});
+
+test('band, rank, select, and escalate match their JavaScript exports', () => {
+  const inventory = { candidates: [
+    { id: 'claude-opus-5-5-high', route: 'cursor', access: 'listed' },
+    { id: 'gemini-4-carbon-high', route: 'native', access: 'available' },
+  ] };
+  assert.equal(json(['band', '--model', 'claude-haiku-5-5-max']), 'default');
+  assert.equal(json(['band', '--model', 'composer-2.5']), null);
+  assert.equal(json(['tier-rank', '--tier', 'mid']), 2);
+  assert.equal(json(['effort-rank', '--effort', 'extra-high']), effortRank('xhigh'));
+
+  const picked = json(['select', '--json', JSON.stringify({ inventory, minTier: 'high', count: 2 })]);
+  assert.deepEqual(picked, select(inventory, { minTier: 'high', count: 2 }));
+  assert.deepEqual(picked.candidates.map((candidate) => candidate.id), ['gemini-4-carbon-high', 'claude-opus-5-5-high']);
+
+  assert.deepEqual(
+    json(['escalate', '--json', JSON.stringify({ inventory, tier: 'mid' })]),
+    escalate(inventory, 'mid'),
+  );
+  assert.deepEqual(
+    json(['escalate', '--json', JSON.stringify({ inventory, failed: { id: 'claude-sonnet-5-5-medium' } })]),
+    escalate(inventory, { id: 'claude-sonnet-5-5-medium' }),
+  );
+
+  const both = run(['escalate', '--json', JSON.stringify({ inventory, tier: 'mid', failed: { id: 'x' } })]);
+  assert.notEqual(both.status, 0);
+  assert.match(both.stderr, /exactly one of tier or failed/);
+  const badCount = run(['select', '--json', JSON.stringify({ inventory, count: 0 })]);
+  assert.notEqual(badCount.status, 0);
+  assert.match(badCount.stderr, /count must be a positive integer/);
 });

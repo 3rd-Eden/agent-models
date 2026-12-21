@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { tier } from 'agent-models/tier';
+import { EFFORTS, TIERS, bandOf, effortRank, tier, tierRank } from 'agent-models/tier';
 
 describe('tier', { concurrency: true }, () => {
   it('returns other default-band models for haiku 5.5', () => {
@@ -166,5 +166,34 @@ describe('tier', { concurrency: true }, () => {
       tier: 'low',
       models: ['xai/grok-4.7', 'gpt-6.1-terra-low'],
     });
+  });
+
+  it('exposes the ordered price bands and effort levels as frozen lists', async () => {
+    assert.deepEqual(TIERS, ['default', 'low', 'mid', 'high', 'expensive']);
+    assert.deepEqual(EFFORTS, ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'extra-high', 'max']);
+    assert.equal(Object.isFrozen(TIERS), true);
+    assert.equal(Object.isFrozen(EFFORTS), true);
+  });
+
+  it('ranks bands and efforts, and returns -1 for values outside the lists', async () => {
+    assert.deepEqual(TIERS.map(tierRank), [0, 1, 2, 3, 4]);
+    assert.equal(tierRank('bogus'), -1);
+    assert.equal(tierRank('constructor'), -1);
+
+    assert.equal(effortRank('none'), 0);
+    assert.equal(effortRank('low') < effortRank('high'), true);
+    assert.equal(effortRank('xhigh'), effortRank('extra-high'));
+    assert.equal(effortRank('extra-high') < effortRank('max'), true);
+    assert.equal(effortRank('turbo'), -1);
+    assert.equal(effortRank(undefined), -1);
+  });
+
+  it('places one model ID in its band, or returns null when it has no price', async () => {
+    assert.equal(bandOf('claude-haiku-5-5-max'), 'default');
+    assert.equal(bandOf('gpt-6.2-sol-high'), 'mid');
+    assert.equal(bandOf('claude-fable-5-2[effort=max]'), 'expensive');
+    assert.equal(bandOf('composer-2.5'), null);
+    assert.equal(bandOf('not-a-model'), null);
+    assert.equal(bandOf('haiku'), null);
   });
 });

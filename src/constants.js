@@ -39,6 +39,10 @@ export const PROVIDERS = Object.freeze([
   Object.freeze({ provider: 'Perplexity', brand: 'Perplexity', prefixes: Object.freeze(['perplexity']) }),
   Object.freeze({ provider: 'ByteDance', brand: 'ByteDance', prefixes: Object.freeze(['bytedance', 'bytedance-seed']) }),
   Object.freeze({ provider: 'Writer', brand: 'Writer', prefixes: Object.freeze(['writer']) }),
+  Object.freeze({ provider: 'TypeSafe', brand: 'Jev', prefixes: Object.freeze(['typesafe', 'jev']) }),
+  Object.freeze({ provider: 'Cloudflare', brand: 'Clef', prefixes: Object.freeze(['cloudflare', 'clef']) }),
+  Object.freeze({ provider: 'Parallel', brand: 'Parallel', prefixes: Object.freeze(['parallel']) }),
+  Object.freeze({ provider: 'Span', brand: 'Span', prefixes: Object.freeze(['span']) }),
 ]);
 
 /**
