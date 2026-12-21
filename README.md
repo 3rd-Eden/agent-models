@@ -185,6 +185,103 @@ Composer, Auto, Codex, Grok 4.5 and 4.6, Muse, and Kimi K2.7 Code have no price 
 
 </details>
 
+## Select candidates within price bounds
+
+`select(inventory, options)` chooses candidates from the lowest populated price band inside `minTier` and `maxTier`. It reads the same `{ candidates }` inventory as `reviewer`. It never returns a candidate below `minTier`, so it cannot downgrade. If nothing qualifies, `tier` is `null` and `candidates` is empty.
+
+```js
+import { select } from 'agent-models/select';
+
+const result = select({ candidates: [
+  { id: 'claude-opus-5-5-high', route: 'cursor', access: 'listed' },
+  { id: 'gemini-4-carbon-high', route: 'native', access: 'available' },
+  { id: 'gpt-6-luna-high', route: 'native', access: 'available' },
+] }, { minTier: 'high', count: 2 });
+
+result.tier;
+// 'high'
+result.candidates.map((candidate) => candidate.id);
+// ['gemini-4-carbon-high', 'claude-opus-5-5-high']
+result.found;
+// 2
+```
+
+The result has three fields:
+
+- `candidates` holds the original inventory entries from the chosen band. It has at most `count` entries, and each comes from a different provider.
+- `found` is the number of entries in `candidates`. A value below `count` means a shortfall.
+- `eligible` lists every eligible entry in the chosen band, in preference order. Each item has `candidate`, `model`, `provider`, `family`, and `tier`. Use it to apply your own ranking.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `minTier` | `default` | Lowest band to return. |
+| `maxTier` | `expensive` | Highest band to return. |
+| `effort` | none | Reasoning effort to match. A base ID with no effort also matches. A route parameter such as `[effort=low]` sets the effort of its ID. |
+| `exclude` | none | `{ author, providers, families }`. The `author` model ID excludes its own provider and family. Names compare without case. |
+| `count` | `1` | Maximum number of candidates. Each comes from a different provider. |
+
+Inside the chosen band, confirmed (`available`) entries come before `listed` entries. Within each group, the input order applies. Unpriced candidates never qualify. A `denied` entry blocks effort variants of the same model on the same account, as `reviewer` does. Invalid options throw a `TypeError`.
+
+### Escalate after a failure
+
+`escalate(inventory, failed, options)` returns the next populated band strictly above a failed attempt, within `maxTier`. Pass a band name, such as `'mid'`, or the failed candidate, such as `{ id: 'claude-sonnet-5-5-medium' }`. An effort variant of the failed model stays in the same band, so it is never a step. The result never comes from a lower band. At the ceiling, or when a failed candidate has no price, `tier` is `null` and `candidates` is empty.
+
+```js
+import { escalate } from 'agent-models/select';
+
+const inventory = { candidates: [
+  { id: 'claude-sonnet-5-5-medium', route: 'native', access: 'available' },
+  { id: 'claude-sonnet-5-5-high', route: 'native', access: 'available' },
+  { id: 'claude-opus-5-5-high', route: 'native', access: 'available' },
+] };
+
+escalate(inventory, { id: 'claude-sonnet-5-5-medium' }).candidates.map((candidate) => candidate.id);
+// ['claude-opus-5-5-high']
+
+escalate(inventory, 'high', { maxTier: 'high' }).tier;
+// null
+```
+
+### Pick without prices
+
+`pick(inventory, options)` chooses up to `count` candidates from distinct providers. It has no price rule. It accepts every ID that `parse` reads, priced or not, and skips unreadable IDs. Use it when the candidates have no price in the bundled card, such as decision models. Denials, `effort`, and `exclude` work as they do for `select`. `pick` takes no `minTier` or `maxTier`. Each entry in `eligible` has `tier: null` when the model is unpriced.
+
+```js
+import { pick } from 'agent-models/select';
+
+const result = pick({ candidates: [
+  { id: 'typesafe/jev-1.14', route: 'native', access: 'available' },
+  { id: 'openai/gpt-6-luna-decisions', route: 'native', access: 'available' },
+  { id: 'google/gemini-decision-1', route: 'native', access: 'available' },
+] }, { count: 3 });
+
+result.candidates.map((candidate) => candidate.id);
+// ['typesafe/jev-1.14', 'openai/gpt-6-luna-decisions', 'google/gemini-decision-1']
+result.found;
+// 3
+```
+
+Confirmed (`available`) entries come before `listed` entries. Within each group, the input order applies. If only two providers are readable, `found` is 2.
+
+### Compare bands and efforts
+
+`TIERS` lists the price bands from cheapest to most expensive. `EFFORTS` lists the reasoning efforts in order. `tierRank` and `effortRank` return a position in those lists, or `-1` for an unknown value. `xhigh` and `extra-high` share a rank. `bandOf` returns the band of one model ID, or `null` when the ID is unreadable or unpriced.
+
+```js
+import { EFFORTS, TIERS, bandOf, effortRank, tierRank } from 'agent-models/tier';
+
+TIERS;
+// ['default', 'low', 'mid', 'high', 'expensive']
+bandOf('claude-haiku-5-5-max');
+// 'default'
+bandOf('composer-2.5');
+// null
+tierRank('mid');
+// 2
+effortRank('xhigh') === effortRank('extra-high');
+// true
+```
+
 ## Choose a reviewer
 
 Use `reviewer` when you have candidates with access information. It selects a model from another provider and family. Your application supplies the inventory and runs the review.
@@ -464,6 +561,11 @@ npx agent-models parse --model claude-haiku-5-5-max
 | `parse` | `model` is the ID to parse. |
 | `format` | Pass `template` and exactly one of `model` or `parsed`. `parsed` is the object that `parse` prints. |
 | `tier`, `adversarial` | `model` is the starting model. `list` holds the candidate IDs and defaults to `[]`. For `adversarial`, `judge` requests a third provider. |
+| `band` | `model` is one model ID. Route parameters are ignored. Returns `null` when the ID is unpriced. |
+| `tier-rank`, `effort-rank` | `tier` or `effort` is one value. Returns its position, or `-1` when unknown. |
+| `pick` | `inventory` has the same shape as `reviewer`. Priced or unpriced IDs are accepted. `effort`, `exclude` (JSON), and `count` are optional. |
+| `select` | `inventory` has the same shape as `reviewer`. `minTier`, `maxTier`, `effort`, `exclude` (JSON), and `count` are optional. |
+| `escalate` | `inventory` is required. Pass exactly one of `tier` (a band name) or `failed` (a JSON object with `id` and optional `model`). `maxTier`, `effort`, `exclude`, and `count` are optional. |
 | `discover` | Omit `route` to list installed CLIs and the configured gateway. Supply a route to read its catalog. For `openai-gateway`, `aliases` maps deployment IDs to upstream models. |
 | `reviewer` | Pass the source `model` and an `inventory` with candidates. Set `strict` to require the same price tier. |
 | `lookup-rate`, `cost` | `model` is an exact ID. Both commands use the bundled card unless you supply `card`. For `cost`, pass a count for each category the card prices. |
@@ -626,6 +728,10 @@ model.weights;
 | Perplexity | `perplexity` |
 | ByteDance | `bytedance`, `bytedance-seed` |
 | Writer | `writer` |
+| TypeSafe | `typesafe`, `jev` |
+| Cloudflare | `cloudflare`, `clef` |
+| Parallel | `parallel` |
+| Span | `span` |
 
 </details>
 

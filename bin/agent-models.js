@@ -10,7 +10,8 @@ import { reviewer } from '../src/reviewer/index.js';
 import { format } from '../src/format/index.js';
 import { parse } from '../src/parse/index.js';
 import { cost, isCustomRateCard, lookupRate, rateCard } from '../src/rates/index.js';
-import { tier } from '../src/tier/index.js';
+import { escalate, pick, select } from '../src/select/index.js';
+import { bandOf, effortRank, tier, tierRank } from '../src/tier/index.js';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -85,6 +86,97 @@ const commands = [
       list: { type: 'string[]', description: 'Candidate model ids. Defaults to [].' },
     },
     run: ({ model, list }) => tier(model, list),
+  },
+  {
+    name: 'band',
+    description: 'Return the price band of one model id, or null when it is unpriced.',
+    example: { model: 'claude-haiku-5-5-max' },
+    args: {
+      model: { type: 'string', required: true, description: 'Model id, such as claude-haiku-5-5-max. Route parameters are ignored.' },
+    },
+    run: ({ model }) => bandOf(model),
+  },
+  {
+    name: 'tier-rank',
+    description: 'Return the position of a price band in default, low, mid, high, expensive. Unknown values return -1.',
+    example: { tier: 'mid' },
+    args: {
+      tier: { type: 'string', required: true, description: 'Price band, such as mid.' },
+    },
+    run: ({ tier: band }) => tierRank(band),
+  },
+  {
+    name: 'effort-rank',
+    description: 'Return the rank of a reasoning effort. xhigh and extra-high share a rank. Unknown values return -1.',
+    example: { effort: 'high' },
+    args: {
+      effort: { type: 'string', required: true, description: 'Reasoning effort, such as high.' },
+    },
+    run: ({ effort }) => effortRank(effort),
+  },
+  {
+    name: 'select',
+    description: 'Choose up to count candidates from the lowest populated price band within minTier and maxTier.',
+    example: {
+      inventory: { candidates: [
+        { id: 'claude-opus-5-5-high', route: 'cursor', access: 'listed' },
+        { id: 'gpt-6.2-sol', route: 'native', access: 'available' },
+      ] },
+      minTier: 'high',
+    },
+    args: {
+      inventory: { type: 'json', required: true, description: 'Object with candidates. Each has id, route and access (available, listed, denied). Optional account scopes a denial. Optional model identifies the upstream model.' },
+      minTier: { type: 'string', description: 'Lowest band to return. Defaults to default.' },
+      maxTier: { type: 'string', description: 'Highest band to return. Defaults to expensive.' },
+      effort: { type: 'string', description: 'Reasoning effort to match. Base ids with no effort also match.' },
+      exclude: { type: 'json', description: 'Object with author (a model id), providers and families to skip.' },
+      count: { type: 'number', description: 'Maximum candidates to return, from distinct providers. Defaults to 1.' },
+    },
+    run: ({ inventory, minTier, maxTier, effort, exclude, count }) => select(inventory, {
+      minTier, maxTier, effort, exclude, count,
+    }),
+  },
+  {
+    name: 'pick',
+    description: 'Choose up to count candidates from distinct providers, priced or not. Unreadable ids are skipped.',
+    example: {
+      inventory: { candidates: [
+        { id: 'typesafe/jev-1.14', route: 'native', access: 'available' },
+        { id: 'openai/gpt-6-luna-decisions', route: 'native', access: 'available' },
+        { id: 'google/gemini-decision-1', route: 'native', access: 'available' },
+      ] },
+      count: 3,
+    },
+    args: {
+      inventory: { type: 'json', required: true, description: 'Object with candidates. Each has id, route and access (available, listed, denied). Optional account scopes a denial. Optional model identifies the upstream model.' },
+      effort: { type: 'string', description: 'Reasoning effort to match. Base ids with no effort also match.' },
+      exclude: { type: 'json', description: 'Object with author (a model id), providers and families to skip.' },
+      count: { type: 'number', description: 'Maximum candidates to return, from distinct providers. Defaults to 1.' },
+    },
+    run: ({ inventory, effort, exclude, count }) => pick(inventory, { effort, exclude, count }),
+  },
+  {
+    name: 'escalate',
+    description: 'Choose the next band above a failed tier or failed candidate. Pass tier or failed, not both.',
+    example: {
+      inventory: { candidates: [
+        { id: 'gpt-6.2-astra', route: 'native', access: 'listed' },
+      ] },
+      tier: 'mid',
+    },
+    args: {
+      inventory: { type: 'json', required: true, description: 'Object with candidates. Each has id, route and access (available, listed, denied).' },
+      tier: { type: 'string', description: 'Price band that failed, such as mid. Pass tier or failed.' },
+      failed: { type: 'json', description: 'Failed candidate object with id and optional model. Pass tier or failed.' },
+      maxTier: { type: 'string', description: 'Highest band to return. Defaults to expensive.' },
+      effort: { type: 'string', description: 'Reasoning effort to match. Base ids with no effort also match.' },
+      exclude: { type: 'json', description: 'Object with author (a model id), providers and families to skip.' },
+      count: { type: 'number', description: 'Maximum candidates to return, from distinct providers. Defaults to 1.' },
+    },
+    run: ({ inventory, tier: band, failed, maxTier, effort, exclude, count }) => {
+      if ((band === undefined) === (failed === undefined)) throw new TypeError('escalate needs exactly one of tier or failed');
+      return escalate(inventory, band ?? failed, { maxTier, effort, exclude, count });
+    },
   },
   {
     name: 'discover',
