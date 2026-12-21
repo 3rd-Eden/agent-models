@@ -37,17 +37,15 @@ to make different choices from the same data.
   criteria can include price, budget, effort, provider and access. Choosing
   a reviewer from another provider is one use of this logic.
 - Look up dated rates and estimate costs from token counts.
-- Find model catalogs and read candidate IDs with `discover`. Callers that
-  already have a model list can pass it directly to the other utilities.
 
 Offer these utilities through JavaScript modules and a JSON CLI.
 
 ### Out of scope
 
-The integrating application runs models and confirms account access.
-`discover` is the only exception to the rule against direct interaction
-with clients, agent harnesses and provider APIs. It can find tools and
-read their model catalogs. A catalog entry alone does not establish access.
+The integrating application supplies candidates and access evidence. It owns
+connections to clients, agent harnesses and provider APIs. A separate tool
+such as `discover-ai` can find routes and supply catalog entries. The
+integrating application confirms account access and runs models.
 
 ## Success criteria
 
@@ -56,7 +54,7 @@ read their model catalogs. A catalog entry alone does not establish access.
 - A caller can compare price tiers and still distinguish the original IDs
   for different effort levels.
 - The same list of candidates gives the same selection whether it came
-  from `discover` or the caller’s own catalog.
+  from a catalog tool or the caller’s own inventory.
 - A caller can select a model from supplied candidates or detect that none
   qualify without making a network request or starting another tool.
 - A caller can trace a cost estimate to a model, source and date or detect

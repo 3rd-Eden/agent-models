@@ -5,7 +5,6 @@ import { readFileSync } from 'node:fs';
 import { Command, InvalidArgumentError } from 'commander';
 
 import { adversarial } from '../src/adversarial/index.js';
-import { discover } from '../src/discover/index.js';
 import { reviewer } from '../src/reviewer/index.js';
 import { format } from '../src/format/index.js';
 import { parse } from '../src/parse/index.js';
@@ -87,18 +86,8 @@ const commands = [
     run: ({ model, list }) => tier(model, list),
   },
   {
-    name: 'discover',
-    description: 'Find reviewer CLIs and the configured OpenAI gateway. Supply a route to read its model catalog.',
-    example: {},
-    args: {
-      route: { type: 'string', description: 'Route from discover. Use openai-gateway for OPENAI_BASE_URL.' },
-      aliases: { type: 'json', description: 'For openai-gateway, map exact deployment IDs to upstream model IDs.' },
-    },
-    run: ({ route, aliases }) => discover(route, { aliases }),
-  },
-  {
     name: 'reviewer',
-    description: 'Choose an independent reviewer from a discovered inventory.',
+    description: 'Choose an independent reviewer from a supplied inventory.',
     example: { model: 'gpt-6.2-astra', inventory: { candidates: [{ id: 'grok-4.7', route: 'grok-build', access: 'available' }] } },
     args: {
       model: { type: 'string', required: true, description: 'Source model ID or name.' },
@@ -169,7 +158,7 @@ const program = new Command();
 
 program
   .name('agent-models')
-  .description('Discover model catalogs, select reviewers, parse IDs, and look up rates. Run "agent-models schema" for the JSON fields and a working example of each command.')
+  .description('Select reviewers, parse model IDs, and look up rates. Run "agent-models schema" for the JSON fields and a working example of each command.')
   .version(pkg.version)
   .configureOutput({
     writeOut: (str) => process.stderr.write(str),
