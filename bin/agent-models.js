@@ -10,7 +10,7 @@ import { reviewer } from '../src/reviewer/index.js';
 import { format } from '../src/format/index.js';
 import { parse } from '../src/parse/index.js';
 import { cost, isCustomRateCard, lookupRate, rateCard } from '../src/rates/index.js';
-import { escalate, select } from '../src/select/index.js';
+import { escalate, pick, select } from '../src/select/index.js';
 import { bandOf, effortRank, tier, tierRank } from '../src/tier/index.js';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -135,6 +135,25 @@ const commands = [
     run: ({ inventory, minTier, maxTier, effort, exclude, count }) => select(inventory, {
       minTier, maxTier, effort, exclude, count,
     }),
+  },
+  {
+    name: 'pick',
+    description: 'Choose up to count candidates from distinct providers, priced or not. Unreadable ids are skipped.',
+    example: {
+      inventory: { candidates: [
+        { id: 'typesafe/jev-1.14', route: 'native', access: 'available' },
+        { id: 'openai/gpt-6-luna-decisions', route: 'native', access: 'available' },
+        { id: 'google/gemini-decision-1', route: 'native', access: 'available' },
+      ] },
+      count: 3,
+    },
+    args: {
+      inventory: { type: 'json', required: true, description: 'Object with candidates. Each has id, route and access (available, listed, denied). Optional account scopes a denial. Optional model identifies the upstream model.' },
+      effort: { type: 'string', description: 'Reasoning effort to match. Base ids with no effort also match.' },
+      exclude: { type: 'json', description: 'Object with author (a model id), providers and families to skip.' },
+      count: { type: 'number', description: 'Maximum candidates to return, from distinct providers. Defaults to 1.' },
+    },
+    run: ({ inventory, effort, exclude, count }) => pick(inventory, { effort, exclude, count }),
   },
   {
     name: 'escalate',

@@ -10,7 +10,7 @@ import { adversarial } from 'agent-models/adversarial';
 import { format } from 'agent-models/format';
 import { parse } from 'agent-models/parse';
 import { cost, isCustomRateCard, lookupRate, rateCard } from 'agent-models/rates';
-import { escalate, select } from 'agent-models/select';
+import { escalate, pick, select } from 'agent-models/select';
 import { effortRank, tier } from 'agent-models/tier';
 
 const bin = fileURLToPath(new URL('../bin/agent-models.js', import.meta.url));
@@ -122,6 +122,17 @@ test('a schema mismatch names the field and a missing command exits non-zero', (
   assert.equal(help.status, 0);
   assert.equal(help.stdout, '');
   assert.match(help.stderr, /schema/);
+});
+
+test('pick returns the same selection as its JavaScript export', () => {
+  const inventory = { candidates: [
+    { id: 'typesafe/jev-1.14', route: 'native', access: 'available' },
+    { id: 'openai/gpt-6-luna-decisions', route: 'native', access: 'available' },
+    { id: 'google/gemini-decision-1', route: 'native', access: 'available' },
+  ] };
+  const picked = json(['pick', '--json', JSON.stringify({ inventory, count: 3 })]);
+  assert.deepEqual(picked, pick(inventory, { count: 3 }));
+  assert.deepEqual(picked.candidates.map((candidate) => candidate.id), inventory.candidates.map((candidate) => candidate.id));
 });
 
 test('band, rank, select, and escalate match their JavaScript exports', () => {

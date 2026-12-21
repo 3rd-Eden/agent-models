@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { escalate, select } from 'agent-models/select';
+import { escalate, pick, select } from 'agent-models/select';
 import { parse } from 'agent-models/parse';
 
 /**
@@ -231,5 +231,96 @@ describe('select', { concurrency: true }, () => {
     assert.throws(() => escalate(inventory, 'urgent'), TypeError);
     assert.throws(() => escalate(inventory, { model: 'gpt-6.2-sol' }), TypeError);
     assert.throws(() => escalate(inventory, 'mid', { count: 0 }), TypeError);
+  });
+});
+
+describe('pick', { concurrency: true }, () => {
+  it('picks three decision models from three distinct providers without a price (case 8)', async () => {
+    const inventory = { candidates: [
+      entry('typesafe/jev-1.14'),
+      entry('openai/gpt-6-luna-decisions'),
+      entry('google/gemini-decision-1'),
+    ] };
+    const result = pick(inventory, { count: 3 });
+
+    assert.deepEqual(result.candidates.map((candidate) => parse(candidate.id).provider), ['TypeSafe', 'OpenAI', 'Google']);
+    assert.equal(result.found, 3);
+    assert.deepEqual(result.eligible.map((item) => item.tier), [null, null, null]);
+    assert.equal(result.candidates[0], inventory.candidates[0]);
+  });
+
+  it('reports a shortfall when only two providers are readable (case 8)', async () => {
+    const result = pick({ candidates: [
+      entry('openai/gpt-6-luna-decisions'),
+      entry('openai/gpt-5-nano'),
+      entry('google/gemini-decision-1'),
+    ] }, { count: 3 });
+
+    assert.deepEqual(result.candidates.map((candidate) => candidate.id), ['openai/gpt-6-luna-decisions', 'google/gemini-decision-1']);
+    assert.equal(result.found, 2);
+    assert.deepEqual(result.eligible.map((item) => [item.provider, item.tier]), [
+      ['OpenAI', null],
+      ['OpenAI', 'default'],
+      ['Google', null],
+    ]);
+  });
+
+  it('applies a denial to effort variants on the same account and keeps other providers', async () => {
+    const inventory = { candidates: [
+      entry('openai/gpt-6-luna-decisions', 'denied', { account: 'acct-1' }),
+      entry('openai/gpt-6-luna-decisions-high', 'available', { account: 'acct-1' }),
+      entry('google/gemini-decision-1'),
+      entry('typesafe/jev-1.14'),
+    ] };
+    const result = pick(inventory, { count: 3 });
+
+    assert.deepEqual(result.candidates.map((candidate) => candidate.id), ['google/gemini-decision-1', 'typesafe/jev-1.14']);
+    assert.equal(result.found, 2);
+    assert.equal(result.eligible.some((item) => item.provider === 'OpenAI'), false);
+  });
+
+  it('prefers confirmed entries, then input order, when the count is smaller than the list', async () => {
+    const result = pick({ candidates: [
+      entry('typesafe/jev-1.14', 'listed'),
+      entry('google/gemini-decision-1', 'available'),
+    ] }, { count: 1 });
+
+    assert.deepEqual(result.candidates.map((candidate) => candidate.id), ['google/gemini-decision-1']);
+    assert.deepEqual(result.eligible.map((item) => item.candidate.id), ['google/gemini-decision-1', 'typesafe/jev-1.14']);
+  });
+
+  it('matches effort on suffixed and base IDs, and rejects other efforts', async () => {
+    const inventory = { candidates: [
+      entry('openai/gpt-6-luna-decisions-high'),
+      entry('openai/gpt-6-luna-decisions-low'),
+      entry('google/gemini-decision-1'),
+    ] };
+    assert.deepEqual(pick(inventory, { effort: 'high', count: 2 }).candidates.map((candidate) => candidate.id),
+      ['openai/gpt-6-luna-decisions-high', 'google/gemini-decision-1']);
+  });
+
+  it('applies the author and explicit exclusions', async () => {
+    const inventory = { candidates: [
+      entry('typesafe/jev-1.14'),
+      entry('openai/gpt-6-luna-decisions'),
+      entry('google/gemini-decision-1'),
+    ] };
+    assert.deepEqual(pick(inventory, { exclude: { author: 'google/gemini-decision-1' }, count: 3 }).candidates.map((candidate) => candidate.id),
+      ['typesafe/jev-1.14', 'openai/gpt-6-luna-decisions']);
+    assert.deepEqual(pick(inventory, { exclude: { providers: ['openai'] }, count: 3 }).found, 2);
+  });
+
+  it('skips unreadable IDs without an error', async () => {
+    const result = pick({ candidates: [entry('not a model!!'), entry('google/gemini-decision-1')] }, { count: 2 });
+    assert.deepEqual(result.candidates.map((candidate) => candidate.id), ['google/gemini-decision-1']);
+    assert.equal(result.found, 1);
+  });
+
+  it('rejects an invalid option or inventory entry', async () => {
+    const inventory = { candidates: [entry('google/gemini-decision-1')] };
+    assert.throws(() => pick(inventory, { count: 0 }), TypeError);
+    assert.throws(() => pick(inventory, { effort: 'turbo' }), TypeError);
+    assert.throws(() => pick(inventory, { exclude: { author: 'not a model!!' } }), TypeError);
+    assert.throws(() => pick({ candidates: [{ ...entry('x'), access: 'installed' }] }), /inventory.candidates\[\].access/);
   });
 });
